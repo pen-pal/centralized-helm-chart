@@ -1,0 +1,631 @@
+# -----------------------------------------------------------------
+# Global & Workload Configuration
+# -----------------------------------------------------------------
+
+# Overrides the Helm release name. 'nameapiceOverride' seems to be a typo
+# and is likely meant to be 'nameOverride' or a similar standard Helm value.
+# If used by the chart, it forces a specific application name.
+namespaceOverride: ""
+
+# Annotations to add to all Pods created by this chart.
+# Useful for linkerd, datadog, or other service-mesh/monitoring tools.
+podAnnotations: []
+
+# The environment this release is deployed to (e.g., "production", "staging").
+# This is often used for labelling resources or conditional logic in templates.
+environment: production
+
+# The number of pod replicas for the main application (Deployment or StatefulSet).
+# Setting this to 0 will scale the application down to zero pods.
+replicas: 0
+
+# --- Workload Type ---
+# Selects the primary Kubernetes resource type to deploy.
+# **IMPORTANT: Only one** of these should be set to 'true'.
+kind:
+  # For standard stateless applications.
+  deployment: true
+  # For stateful applications needing persistent, stable identities and volumes.
+  statefulset: false
+  # To run one pod on every (or selected) cluster node.
+  daemonset: false
+  # To run scheduled jobs (competes with the dedicated 'cronjob' section below).
+  cronjob: false
+
+# --- Config Reloader ---
+# If enabled, deploys a sidecar container (like 'configmap-reload' or 'secret-reloader')
+# that watches for changes in mounted ConfigMaps/Secrets and automatically
+# triggers a reload in the main application container.
+configReloader:
+  enabled: true
+
+# -----------------------------------------------------------------
+# Application & Image Definition
+# -----------------------------------------------------------------
+
+# --- Application Identity ---
+# Defines the core naming used for labels and resource names.
+app:
+  # The base name for the application (e.g., used in 'app.kubernetes.io/name').
+  name: test-app
+  # Overrides the 'name' variable, typically used as the base for most resource names.
+  nameOverride: test-app
+  # Overrides the fully qualified app name (e.g., "release-name-test-app").
+  # If set, this is used as the exact name for resources like the Deployment.
+  fullnameOverride: test-app
+
+# --- Container Image ---
+# Specifies the Docker image for the main application container.
+image:
+  # The URL of the image repository (e.g., Docker Hub, ECR, GCR).
+  repository: ""
+  # The image tag (e.g., 'latest', '1.2.3', or a git SHA).
+  tag: ""
+  # An optional path/subgroup within the repository, if needed.
+  subgroup: ""
+  # Kubernetes pull policy.
+  # "Always": Forces a pull on every pod (re)start. Good for 'latest' tags.
+  # "IfNotPresent": Only pulls if the image isn't locally cached. Good for immutable tags.
+  pullPolicy: "Always"
+  # Name of a Kubernetes 'Secret' of type 'kubernetes.io/dockerconfigjson'
+  # in the same namespace, used to pull images from a private registry.
+  pullSecrets: ""
+
+# --- Container Port ---
+# The port your application container listens on.
+containerPort:
+  # 'http' is the *name* of the port. The value (1337) is the port number.
+  # This name is referenced by the Service and Ingress sections.
+  http: 1337
+
+# --- Kubernetes Service ---
+# Creates an internal ClusterIP service to expose the application *within* the cluster.
+# This service is the target for the Ingress (ALB or Istio).
+service:
+  enabled: true # Set to false if no internal service is needed.
+  protocol: TCP
+  # 'ClusterIP': Exposes the service on an internal-only IP.
+  # Other options: 'NodePort' (exposes on each node) or 'LoadBalancer' (provisions a cloud LB).
+  type: ClusterIP
+
+# -----------------------------------------------------------------
+# Secrets & Environment Configuration
+# -----------------------------------------------------------------
+
+# --- External Secrets Management ---
+# Configures an 'ExternalSecret' resource (from a controller like 'external-secrets-operator')
+# to fetch secrets from an external manager (e.g., AWS Secrets Manager, Vault)
+# and create a native Kubernetes Secret.
+secrets:
+  enabled: false #true # Set to 'true' to create the ExternalSecret resource.
+  secretStore: {}
+    # --- Example for external-secrets-operator ---
+    #name: cluster-secret-store # Name of the SecretStore/ClusterSecretStore.
+    #kind: ClusterSecretStore # Kind of store.
+    #refreshInterval: "10s" # How often to check for secret updates.
+
+# --- Environment from Secret ---
+# Mounts environment variables *directly* from existing Kubernetes Secrets
+# into the application container.
+envFromSecret:
+  enabled: false
+  # A list of existing K8s Secret names. All key-value pairs from these
+  # secrets will be loaded as environment variables.
+  secretNames: []
+    #- env
+  # How to decode secret data (e.g., 'base64'). 'None' assumes data is plain text.
+  decodingStrategy: None
+
+# --- Environment from Files ---
+# Mounts specific keys from Kubernetes Secrets as *files* into the pod's filesystem.
+# This is useful for configuration files (config.json, .env, .pem keys).
+envFromFile:
+  enabled: false
+  secrets: []
+    #- name: test1 # Name of the K8s Secret.
+    #  secretKey: config.json # The key *within* the secret to mount.
+    #  mountPath: "/" # Where to mount the file inside the container (e.g., "/app/config.json").
+    #  decodingStrategy: "None"
+    #- name: test2
+    #  secretKey: test.json
+    #  mountPath: "/tmp/"
+    #  decodingStrategy: None
+    
+# --- Extra Environment Variables ---
+# Defines static, additional environment variables to set in the container.
+extraEnv:
+  enabled: false
+  # Example (if chart supports it):
+  # vars:
+  #   MY_ENV_VAR: "my-value"
+  #   ANOTHER_VAR: "another-value"
+
+# -----------------------------------------------------------------
+# Pod Scheduling & Placement
+# -----------------------------------------------------------------
+
+# --- Node Selector ---
+# Constrains pods to only run on nodes that have *all* of these labels.
+# Example: { "disktype": "ssd" }
+nodeSelector: {}
+
+# --- Affinity ---
+# Advanced pod scheduling rules.
+# Use this for node affinity ('run on nodes with label X'),
+# pod affinity ('run near pods with label Y'),
+# or pod anti-affinity ('run away from pods with label Z').
+affinity: {}
+
+# --- Tolerations ---
+# Allows pods to be scheduled onto nodes with matching "taints".
+# Taints are used to "repel" pods from certain nodes (e.g., dedicated GPU or master nodes).
+tolerations: {}
+
+#################################################################
+# INGRESS CONFIGURATION (ALB or ISTIO)
+# This block is refactored to conditionally deploy one of two types.
+# You must enable the 'ingress.enabled' master switch AND one
+# of the 'standard.enabled' or 'istio.enabled' sub-switches.
+#################################################################
+
+# This diagram illustrates the difference between a standard K8s Ingress
+# (managed by a controller like ALB or NGINX) and an Istio Gateway/VirtualService setup.
+
+
+ingress:
+  # MASTER switch. Set to 'true' to enable *any* ingress resource.
+  enabled: false #true
+
+  # --- OPTION 1: Standard K8s Ingress (for ALB, NGINX, etc.) ---
+  # Use this for traditional Ingress controllers.
+  # It creates a standard Kubernetes 'Ingress' resource.
+  standard:
+    enabled: false # <-- SET THIS TO TRUE TO DEPLOY STANDARD INGRESS
+    # The 'IngressClassName' specifies *which* controller should handle this Ingress.
+    # 'alb' is common for AWS EKS. 'nginx' is common for NGINX Ingress.
+    className: alb
+    # Controller-specific annotations.
+    # (e.g., for ALB: 'alb.ingress.kubernetes.io/scheme: internet-facing')
+    # (e.g., for NGINX: 'nginx.ingress.kubernetes.io/rewrite-target: /')
+    annotations: {}
+    # A list of host-based routing rules.
+    hosts:
+      - host: test.manishkhadka.info.np
+        paths:
+          # Route traffic from this path...
+          - path: /
+            # 'ImplementationSpecific' is common. Other options: 'Prefix', 'Exact'.
+            pathType: ImplementationSpecific
+            # ...to this port *name* defined in 'containerPort' (or 'service.port').
+            port: http
+          # Example path for ACME (Let's Encrypt) challenge validation.
+          - path: /.well-known/acme-challenge
+            pathType: ImplementationSpecific
+            port: http
+      - host: test2.manishkhadka.info.np
+        paths:
+          - path: /
+            pathType: ImplementationSpecific
+            port: http
+          - path: /.well-known/acme-challenge
+            pathType: ImplementationSpecific
+            port: http
+    
+    # --- TLS Configuration for Standard Ingress ---
+    tls:
+      enabled: false
+      # The name of the Kubernetes Secret that contains the TLS certificate and key.
+      # You must create this secret yourself (e.g., via cert-manager or manually).
+      secretName: "my-alb-tls-secret" # Standard Ingress uses 'secretName'
+      # A list of hosts this TLS secret applies to. Must match hosts above.
+      hosts:
+        - test.manishkhadka.info.np
+
+  # --- OPTION 2: Istio Gateway (for Istio Ingress) ---
+  # Use this if your cluster uses an Istio service mesh.
+  # This creates Istio 'Gateway' and 'VirtualService' custom resources.
+  istio:
+    enabled: false # <-- SET THIS TO TRUE TO DEPLOY ISTIO GATEWAY
+    
+    # The label selector for your *existing* Istio Ingress Gateway pods.
+    # This tells the 'Gateway' resource which gateway *deployment* to attach to.
+    # 'ingressgateway' is a common default label.
+    selector: "ingress" 
+    
+    # A list of hostnames this Gateway will manage.
+    endpoints:
+      - "test.manishkhadka.info.np"
+      - "test2.manishkhadka.info.np"
+      
+    # --- TLS Configuration for Istio Gateway ---
+    tls:
+      enabled: false #true
+      # The name of the K8s Secret containing the cert.
+      # Istio's 'Gateway' resource will reference this name in its 'credentialName' field.
+      secretCertName: "my-istio-tls-secret" 
+
+      # Configuration for the cert-manager Certificate
+      certificate:
+        # Set this to true to create the Certificate resource
+        enabled: false #true 
+        
+        # The namespace where the Certificate resource and its
+        # resulting secret should be created (e._g., 'istio-system')
+        namespace: "istio-system" 
+        
+        # Reference to your ClusterIssuer
+        issuerRef:
+          name: "letsencrypt-nginx"
+          kind: "ClusterIssuer"
+          group: "cert-manager.io"
+        renewBefore: "360h0m0s"
+        duration: "2160h0m0s"
+        usages:
+          - "server auth"
+          - "client auth"
+      
+    # Defines the ports on the Istio Ingress Gateway.
+    gateway:
+      enabled: false
+      ports:
+        http:
+          number: 80
+          protocol: HTTP
+          isTlsRedirect: true    # If true, the template generates a rule to redirect HTTP->HTTPS.
+          isTlsTermination: false
+        https:
+          number: 443
+          protocol: HTTPS
+          isTlsRedirect: false
+          isTlsTermination: true   # If true, the gateway terminates TLS (handles HTTPS).
+          tlsMode: SIMPLE      # 'SIMPLE': Standard TLS. 'MUTUAL': mTLS. 'PASSTHROUGH': Send TLS to pod.
+
+    # --- Istio VirtualService Configuration ---
+    # The VirtualService defines *how* traffic is routed *after* it enters the Gateway.
+
+    virtualService:
+      enabled: false
+      gateway: ""
+      config:
+        # 'http' is a list of ordered routing rules. First match wins.
+        http: []
+        ## --- Route Block 1: Main Application (Canary Example) ---
+        # This (commented) block shows a 90/10 traffic split for canary deployments.
+        #- name: "primary-app-route" # Optional name for this route block
+        #  match:
+        #  - uri:
+        #      prefix: "/" # Matches all requests.
+        #  
+        #  # 'route' is a list, allowing traffic splitting.
+        #  route:
+        #  # 90% of traffic
+        #  - destination:
+        #      host: ""       # Empty 'host' defaults to the app's service from this chart.
+        #      portName: ""   # Empty 'portName' defaults to the 'containerPort.http' name.
+        #      subset: "v1" # Requires a matching Istio 'DestinationRule' (defined separately).
+        #    weight: 90
+        #  # 10% of traffic
+        #  - destination:
+        #      host: "my-app-v2-service.default.svc.cluster.local" # Route to a different K8s service.
+        #      portName: "http"
+        #      subset: "v2"
+        #    weight: 10
+        #    
+        #  # Optional: Define timeouts and retries for this route.
+        #  timeout: "5s"
+        #  retries:
+        #    attempts: 3
+        #    perTryTimeout: "2s"
+        #    retryOn: "connect-failure,5xx" # Retry on connection failures or 5xx errors.
+        #    
+        ## --- Route Block 2: API Rewrite Example ---
+        # This block shows how to route '/api' traffic to a different backend
+        # and rewrite the path.
+        #- name: "api-rewrite"
+        #  match:
+        #  - uri:
+        #      prefix: "/api" # Matches any path starting with /api
+        #  route:
+        #  - destination:
+        #      host: "my-api-service.default.svc.cluster.local"
+        #      portName: "http"
+        #    weight: 100
+        #  # Rewrites the path. e.g., to strip /api:
+        #  # rewrite: { uriRegex: { match: "^/api/(.*)$", rewrite: "/\\1" } }
+        #  # The example 'uri: "/"' is ambiguous and likely incorrect for a prefix match.
+        #  rewrite:
+        #    uri: "/" 
+
+        ## --- Route Block 3: Redirect Example ---
+        # This block shows how to issue an HTTP redirect.
+        #- name: "logout-redirect"
+        #  match:
+        #  - uri:
+        #      exact: "/logout" # Matches '/logout' exactly.
+        #  # 'redirect' is used instead of 'route'
+        #  redirect:
+        #    uri: "/logged-out" # Redirects the user to this new path.
+        #    redirectCode: 302 # 301 (Permanent) or 302 (Temporary)
+
+        ## --- Route Block 4: Fault Injection Example (for testing) ---
+        # This block injects failures for requests to '/admin' for chaos engineering.
+        #- name: "admin-fault-test"
+        #  match:
+        #  - uri:
+        #      prefix: "/admin"
+        #  route:
+        #  - destination:
+        #      host: "" # Default app
+        #      portName: ""
+        #    weight: 100
+        #  fault:
+        #    delay:
+        #      percentage:
+        #        value: 10.0 # 10% of requests...
+        #      fixedDelay: "2s" # ...will be delayed by 2 seconds.
+        #    abort:
+        #      percentage:
+        #        value: 5.0 # 5% of requests...
+        #      httpStatus: 503 # ...will be aborted with a 503 Service Unavailable error.
+
+# -----------------------------------------------------------------
+# Autoscaling & Resources
+# -----------------------------------------------------------------
+
+# --- Autoscaling (HPA) ---
+# Configures a HorizontalPodAutoscaler (HPA) resource to automatically
+# scale the number of pods based on CPU and/or Memory usage.
+scaling:
+  enabled: false # Set to 'true' to enable HPA.
+  replicas:
+    min: 1 # Minimum number of replicas.
+    max: 5 # Maximum number of replicas.
+  type:
+    # Defines the metrics to scale on.
+    resource:
+      # Target average memory utilization (as a percentage of 'resource.requests.memory').
+      memory: 50
+      # Target average CPU utilization (as a percentage of 'resource.requests.cpu').
+      cpu: 50
+
+# --- Resource Allocation ---
+# Defines CPU and Memory requests and limits for the main application container.
+resource:
+  value: {} # This should contain 'limits' and 'requests' keys.
+  # --- Example ---
+  #  # 'limits' are the maximum resources the container can *ever* use.
+  #  # If it exceeds this, it may be throttled (CPU) or OOM-killed (Memory).
+  #  limits:
+  #    memory: 4Gi # 4 Gibibytes
+  #    cpu: 4 # '4' means 4 full CPU cores.
+  #  # 'requests' are the resources *guaranteed* to the container by Kubernetes.
+  #  # This is used for scheduling and as the basis for HPA calculations.
+  #  requests:
+  #    memory: 250Mi # 250 Mebibytes
+  #    cpu: 250m # '250m' means 0.25 (one-quarter) of a CPU core.
+
+# --- Deployment Strategy ---
+# Defines how to update pods when a new version is deployed.
+# (Only applies if 'kind.deployment' is true).
+update:
+  # 'RollingUpdate': Replaces old pods with new ones gradually (zero downtime).
+  # 'Recreate': Kills all old pods before starting new ones (causes downtime).
+  type: RollingUpdate
+  # Min seconds a new pod must be 'Ready' (passing health checks) before
+  # Kubernetes continues the update.
+  minReadySeconds: 10
+  # Max seconds to wait for an update to succeed before failing the deployment.
+  timeoutSeconds: 120
+  # Max *extra* pods allowed during the update (e.g., "50%" of 'replicas').
+  maxSurge: "50%"
+  # Max *unavailable* pods allowed during the update (e.g., "0%" means
+  # the old pod isn't killed until the new one is ready).
+  maxUnavailable: "0%"
+
+# --- Pod Disruption Budget (PDB) ---
+# Protects the application during *voluntary* disruptions (like node drains for
+# cluster upgrades). It ensures that at least X pods are maintained.
+podDisruptionBudget:
+  enabled: false
+  # --- Example ---
+  # minAvailable: 1
+  # maxUnavailable: "25%"
+
+# -----------------------------------------------------------------
+# Security & Service Accounts
+# -----------------------------------------------------------------
+
+# --- Service Account ---
+# Configures the Kubernetes ServiceAccount the pod will run as.
+serviceAccount:
+  # 'true' = Create a dedicated ServiceAccount for this app.
+  # 'false' = Use the 'default' ServiceAccount for the namespace.
+  enabled: true
+  # Annotations to add to the ServiceAccount.
+  # Very common for AWS EKS (IRSA) to link a K8s SA to an AWS IAM Role.
+  # Example: 'eks.amazonaws.com/role-arn: ...'
+  annotations: {}
+  # If using AWS IRSA, specifies the ARN of the IAM role to associate.
+  roleArn: ""
+
+# --- Security Context (Pod Level) ---
+# Defines security settings applied to *all containers* in the pod.
+securityContext:
+  # Mounts the container's root filesystem as read-only. Greatly improves security.
+  readOnlyRootFilesystem: true
+  # Forces the pod to run as a non-root user.
+  runAsNonRoot: true
+
+# --- Security Context (Container Level) ---
+# Defines security settings applied *only* to the main app container.
+# These can override pod-level settings if specified.
+containerSecurityContext: {}
+  # --- Common Examples ---
+  #readOnlyRootFilesystem: true
+  #runAsNonRoot: true
+  #runAsUser: 1000 # Specify a numeric User ID (e.g., 'node' user).
+  #runAsGroup: 1000 # Specify a numeric Group ID.
+  #fsGroup: 1000 # Sets the group for file system volumes (e.g., persistent volumes).
+  #allowPrivilegeEscalation: false # Prevents gaining more privileges (e.g., 'sudo').
+  #capabilities:
+  #  drop:
+  #    - ALL # Drop all Linux capabilities (best practice).
+  #  add:
+  #    - NET_BIND_SERVICE # Only add back what's needed (e.g., to bind to ports < 1024).
+  #seccompProfile:
+  #  type: RuntimeDefault # Use the container runtime's default secure computing profile.
+
+# -----------------------------------------------------------------
+# Probes, Jobs, & Monitoring
+# -----------------------------------------------------------------
+
+# --- Container Command ---
+container:
+  # Override the container's default 'command' (Docker ENTRYPOINT).
+  command: ""
+  # Override the container's default 'args' (Docker CMD).
+  # args: ["--my-flag", "my-value"]
+
+# --- Health Probes ---
+# Configures Liveness and Readiness probes.
+# LivenessProbe: If it fails, K8s restarts the container. (Is it alive?)
+# ReadinessProbe: If it fails, K8s removes the pod from service endpoints. (Is it ready for traffic?)
+kubeProbe:
+  enabled: false # Set to 'true' to enable probes (HIGHLY recommended).
+  # --- Example (if chart supports it) ---
+  # liveness:
+  #   path: "/healthz"
+  #   port: http
+  #   initialDelaySeconds: 15
+  #   timeoutSeconds: 5
+  # readiness:
+  #   path: "/readyz"
+  #   port: http
+  #   initialDelaySeconds: 10
+  #   timeoutSeconds: 3
+
+# --- Database Migration Job ---
+# Defines a Kubernetes Job to run *before* the main application deployment,
+# typically using a Helm 'pre-install,pre-upgrade' hook.
+# Used for running database migrations or other setup tasks.
+migrationJob:
+  enabled: false
+  # The command to run in the migration job container (e.g., "npm run migrate").
+  command: ""
+
+# --- Prometheus ServiceMonitor ---
+# Creates a 'ServiceMonitor' custom resource (from the Prometheus Operator).
+# This tells the Prometheus Operator how to find and scrape metrics from this app.
+serviceMonitor:
+  enabled: true
+  # The namespace where your Prometheus Operator (e.g., kube-prometheus-stack) is running.
+  # The ServiceMonitor MUST be created in this namespace.
+  namespace: kube-prometheus-stack
+  # The *name* of the port in your Service (e.g., 'metrics').
+  # You may need to add a 'metrics' port to the 'service' section.
+  port: metrics
+  # The path to scrape for metrics (e.g., '/metrics', '/actuator/prometheus').
+  path: /metrics
+  # How often Prometheus should scrape this endpoint.
+  interval:  10s
+
+#############################################
+# cronjob values
+# This section defines parameters for deploying one or more 'CronJob' resources.
+# This is separate from the main application workload (Deployment/StatefulSet).
+# #############################################
+cronjob:
+  # Master switch to enable *any* cronjob-related resources from this chart.
+  enabled: false
+  
+  # --- Default/Shared settings for all jobs defined below ---
+  # These can be overridden on a per-job basis.
+  
+  nodeSelector: {}
+  affinity: {}
+  tolerations: {}
+  
+  # Default/shared image for cronjobs.
+  image:
+    repository: "test"
+    tag: latest
+    subgroup: ""
+    pullPolicy: "IfNotPresent"
+    pullSecrets: ""
+    
+  # Shared ExternalSecrets config for all jobs.
+  secrets:
+    enabled: false
+    secretStore:
+      name: cluster-secret-store
+      kind: ClusterSecretStore
+      refreshInterval: "10s"
+      
+  # Shared envFromSecret config for all jobs.
+  envFromSecret:
+    enabled: false
+    secretNames:
+      - env
+      
+  # Shared envFromFile config for all jobs.
+  envFromFile:
+    enabled: false
+    
+  # Shared extraEnv config for all jobs.
+  extraEnv:
+    enabled: false
+    
+  # Shared VolumeMount config for all jobs.
+  volumeMount:
+    enabled: false
+    volumes:
+      - name: code-volume
+        mountPath: /var/www/
+        
+  # Shared PersistentVolumeClaim config for all jobs.
+  persistence:
+    enabled: false
+    storageClassName: "efs-sc"
+    size: "100Gi"
+    accessModes: "ReadWriteMany"
+    claimName: uploads
+    
+  # --- List of CronJobs to Create ---
+  # Each item in this list will create a separate K8s 'CronJob' resource.
+  jobs:
+    - name: test # Name of this specific cronjob.
+      # The schedule in standard cron format (min hour day-of-month month day-of-week).
+      # This example: "at 00:10 every day".
+      schedule: "10 0 * * *"
+      
+      # --- Per-job overrides ---
+      # These settings override the shared settings from above for *this job only*.
+      
+      secrets:
+        enabled: false #true
+        secretStore:
+          name: cluster-secret-store
+          kind: ClusterSecretStore
+          refreshInterval: "10s"
+      envFromSecret:
+        enabled: false #true #false #true
+        secretNames:
+          - env
+      envFromFile:
+        enabled: false
+      extraEnv:
+        enabled: false #true
+      volumeMount:
+        enabled: false #true #false
+        volumes:
+          - name: code-volume
+            mountPath: /var/www/
+            
+      # --- Container configuration for *this* job ---
+      container:
+        # The command the cronjob's container will execute.
+        command: "echo Hello"
+        # You could also override the image here if the chart supports it.
+        # image:
+        #   repository: "my-other-job-image"
+        #   tag: "1.0"

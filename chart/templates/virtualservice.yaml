@@ -1,0 +1,85 @@
+{{- if and .Values.ingress.enabled .Values.ingress.istio.enabled .Values.ingress.istio.virtualService.enabled }}
+{{- $vsConfig := .Values.ingress.istio.virtualService.config }}
+{{- $defaultHost := printf "%s.%s.svc.cluster.local" (.Values.app.name | default .Release.Name) .Release.Namespace }}
+{{- $defaultPort := (first (keys .Values.containerPort)) }}
+
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}
+    environment: {{ .Values.env }}
+spec:
+  hosts:
+  {{- range .Values.ingress.istio.endpoints }}
+  - {{ . | quote }}
+  {{- end }}
+  gateways:
+  # This MUST match the metadata.name of your Gateway resource
+  - {{ if .Values.ingress.istio.virtualService.gateway }}
+    {{ .Values.ingress.istio.virtualService.gateway }}
+    {{- else }}
+    {{ .Release.Name }}-istio
+    {{- end }}
+  http:
+  {{- range $routeBlock := $vsConfig.http }}
+  - 
+    {{- if $routeBlock.name }}
+    name: {{ $routeBlock.name | quote }}
+    {{- end }}
+
+    {{- if $routeBlock.match }}
+    match: {{ toYaml $routeBlock.match | nindent 6 }}
+    {{- end }}
+    
+    {{- if $routeBlock.route }}
+    route:
+    {{- range $route := $routeBlock.route }}
+    - destination:
+        host: {{ $route.destination.host | default $defaultHost }}
+        port:
+          number: {{ $route.destination.portNumber | default $defaultPort }}
+        {{- if $route.destination.subset }}
+        subset: {{ $route.destination.subset | quote }}
+        {{- end }}
+      weight: {{ $route.weight }}
+    {{- end }}
+    {{- end }}
+
+    {{- if $routeBlock.redirect }}
+    redirect: {{ toYaml $routeBlock.redirect | nindent 6 }}
+    {{- end }}
+
+    {{- if $routeBlock.rewrite }}
+    rewrite: {{ toYaml $routeBlock.rewrite | nindent 6 }}
+    {{- end }}
+    
+    {{- if $routeBlock.timeout }}
+    timeout: {{ $routeBlock.timeout | quote }}
+    {{- end }}
+    
+    {{- if $routeBlock.retries }}
+    retries: {{ toYaml $routeBlock.retries | nindent 6 }}
+    {{- end }}
+    
+    {{- if $routeBlock.fault }}
+    fault: {{ toYaml $routeBlock.fault | nindent 6 }}
+    {{- end }}
+    
+    {{- if $routeBlock.mirror }}
+    mirror:
+      host: {{ $routeBlock.mirror.host | required "mirror.host must be set" }}
+      port:
+        number: {{ $routeBlock.mirror.portNumber | default $defaultPort }}
+      {{- if $routeBlock.mirror.subset }}
+      subset: {{ $routeBlock.mirror.subset | quote }}
+      {{- end }}
+    {{- end }}
+
+    {{- if $routeBlock.corsPolicy }}
+    corsPolicy: {{ toYaml $routeBlock.corsPolicy | nindent 6 }}
+    {{- end }}
+  {{- end }}
+{{- end }}

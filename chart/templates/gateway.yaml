@@ -1,0 +1,41 @@
+
+{{- if and .Values.ingress.enabled .Values.ingress.istio.enabled .Values.ingress.istio.gateway.enabled }}
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Release.Name }}-istio
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}
+    environment: {{ .Values.env | default "dev" }}
+spec:
+  selector:
+    istio: {{ .Values.ingress.istio.selector | default "ingressgateway" }}
+  servers:
+    {{- range $name, $config := .Values.ingress.istio.gateway.ports }}
+    {{- if or (not $config.isTlsTermination) (and $config.isTlsTermination $.Values.ingress.istio.tls.enabled) }}
+    - port:
+        number: {{ $config.number }}
+        name: {{ $name }}
+        protocol: {{ $config.protocol }}
+      hosts:
+      {{- range $.Values.ingress.istio.endpoints }}
+      - {{ . | quote }}
+      {{- end }}
+      
+      {{- if and $.Values.ingress.istio.tls.enabled $config.isTlsRedirect }}
+      # Corrected to use httpsRedirect
+      tls:
+        httpsRedirect: true
+      {{- end }}
+
+      {{- if and $.Values.ingress.istio.tls.enabled $config.isTlsTermination }}
+      tls:
+        mode: {{ $config.tlsMode | default "SIMPLE" }}
+        {{- if or (eq ($config.tlsMode | default "SIMPLE") "SIMPLE") (eq $config.tlsMode "MUTUAL") }}
+        credentialName: {{ $.Values.ingress.istio.tls.secretCertName }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+    {{- end }}
+{{- end }}

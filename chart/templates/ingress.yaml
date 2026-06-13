@@ -1,0 +1,45 @@
+{{- if and .Values.ingress.enabled .Values.ingress.standard.enabled }}
+{{ $app := include "application.fullname" . }}
+{{ $ingressPaths := .Values.ingress.standard.path }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  labels:
+    {{ include "common.labels" . | nindent 4 }}
+  name: {{ .Values.app.name }}
+  annotations:
+    {{ include "ingress.standard.annotations" . | nindent 4}}
+spec:
+  ingressClassName: {{ .Values.ingress.standard.className }}
+  {{- if .Values.ingress.standard.tls.enabled }}
+  tls:
+    {{- if .Values.ingress.standard.tls.hosts }}
+    {{- range $host := .Values.ingress.standard.tls.hosts }}
+    - hosts:
+        - {{ $host }}
+      secretName: "{{ $host }}-tls"
+    {{- end -}}
+    {{- end -}}
+  {{- end }}
+
+  rules:
+    {{- range .Values.ingress.standard.hosts | default (list (dict "host" (include "application.domain" .) "paths" (default (list (dict "path" "/*" "port" "http")) .Values.ingress.standard.paths))) }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- $hostPaths := .paths | default (list (dict "path" "/*" "pathType" "ImplementationSpecific")) }}
+          {{- range $p := $hostPaths }}
+          - path: {{ $p.path | quote }}
+            pathType: {{ default "ImplementationSpecific" $p.pathType | quote }}
+            backend:
+              service:
+                name: {{ $app }}
+                port:
+                  {{- if kindIs "string" $p.port }}
+                  name: {{ default "http" $p.port | quote }}
+                  {{- else }}
+                  number: {{ default 80 $p.port }}
+                  {{- end }}
+          {{- end }}
+    {{- end }}
+{{- end }}

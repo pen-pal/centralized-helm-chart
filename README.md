@@ -1,93 +1,112 @@
-# helm-chart
+# Centralized Helm chart
 
+Chart 0.1.0 packages Deployment, StatefulSet, DaemonSet, CronJob and Job workloads around shared Pod and container settings. Kubernetes **1.37.3** was the latest patch as of December 3, 2026. The chart uses stable workload APIs and accepts native spec fields for newer features. Field availability still depends on the Kubernetes version, feature gates, admission policy and cluster add-ons. Control-plane and node settings are managed by the cluster operator. [Kubernetes 1.37 release history](https://kubernetes.io/releases/1.37/) · [Kubernetes 1.37 features](https://kubernetes.io/blog/2026/08/26/kubernetes-v1-37-release/)
 
+## Start with an example
 
-## Getting started
+Each file is a standalone set of overrides for [`values.yaml`](values.yaml). Pick the example closest to your workload, then copy the relevant sections from other examples. Helm merges maps and replaces lists when layering values files. Adjust resource names, image settings, existing Secret and storage references, and any controller-specific values for your cluster.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+| Example | What it shows |
+| --- | --- |
+| [HTTP Deployment](examples/sample.values.yaml) | Named ports, rollout strategy, resource requests and limits, probes, HPA and PDB |
+| [StatefulSet and Indexed Job](examples/stateful-batch.values.yaml) | Headless Service, per-replica claims, PVC retention and Secret injection |
+| [DaemonSet](examples/daemonset.values.yaml) | Node placement, rolling updates and node name from the Downward API |
+| [Scheduled and standalone Jobs](examples/cron-sample.values.yaml) | CronJob time zone and history, one-off Job, and Helm migration hook |
+| [Application resources](examples/app-resources.values.yaml) | ConfigMap via environment and a mounted env file, standalone PVC and namespace-scoped RBAC |
+| [Environment and Secret sources](examples/secret-sources.values.yaml) | ExternalSecret, literal and Secret environment values, a mounted Secret directory, file mount shortcut and init-generated environment file |
+| [Gateway API and NetworkPolicy](examples/networking.values.yaml) | Gateway, HTTPRoute targeting the chart Service, and an ingress policy |
+| [Traditional Ingress](examples/ingress.values.yaml) | HTTP host and path with TLS from an existing Secret |
+| [Istio routing](examples/istio.values.yaml) | Istio Gateway and VirtualService with optional cert-manager Certificate |
+| [Prometheus monitoring](examples/monitoring.values.yaml) | Named Service port and ServiceMonitor for a sample metrics endpoint |
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+Render an example before installing it.
 
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
+```sh
+helm template demo . --namespace demo -f examples/sample.values.yaml
 ```
-cd existing_repo
-git remote add origin https://github.com/pen-pal/centralized-helm-chart.git
-git branch -M main
-git push -uf origin main
+
+## Choose a workload
+
+| Workload | Values | Native fields |
+| --- | --- | --- |
+| Deployment | `kind.deployment: true` (default) | `deployment.spec` for rollout strategy, revision history and progress deadline |
+| StatefulSet | Disable Deployment and enable `kind.statefulset` | `statefulset.spec` for update strategy, claim templates, retention policy and ordinals |
+| DaemonSet | Disable Deployment and enable `kind.daemonset` | `daemonset.spec` for rollout strategy and readiness |
+| CronJob | `cronjob.enabled: true` or `kind.cronjob: true` | `cronjob.jobs[].spec` for schedule, time zone, suspend, concurrency and history. Use `jobSpec` on each entry for Job options. |
+| Job | Add entries to `jobs` | `jobs[].spec` for Indexed completion, retries per index, failure policy, suspension, deadlines and TTL |
+| Migration Job | `migrationJob.enabled: true` | `migrationJob.spec` and `migrationJob.hooks`. The default hook runs on pre-install. |
+
+Select at most one of Deployment, StatefulSet and DaemonSet. Jobs and CronJobs can run alongside that controller. For batch-only releases, disable the default Deployment and Service. A StatefulSet gets a headless Service unless you supply an existing governing Service via `statefulset.spec.serviceName`. Set `replicas` for Deployments and StatefulSets. When HPA is enabled, it owns replica counts.
+
+Set a distinct `app.fullnameOverride` per application, or set it to an empty string to derive resource names from the release. Explicit Job and CronJob names must be unique within their namespace and kind. CronJob names can be at most 52 characters. A standalone Job's Pod template is generally immutable after creation. Use a new Job name when changing its image or command or when a release should run it again.
+
+## Configure Pods and supporting resources
+
+- `podSpec` accepts native Pod fields such as volumes, init containers, topology spread, priority class, runtime class, token projection, Pod-level resources and DRA claims. `podSpec.containers` appends sidecars. For native sidecars, use `podSpec.initContainers` with a per-container restart policy.
+- `containerSpec` configures the main container with native fields such as env, volume mounts, resource claims, resize policy, lifecycle hooks and probes. Native fields take precedence over legacy defaults. Secret and environment shortcuts append to the corresponding lists, so give each entry a unique name or mount path.
+- Controller sections and Job entries can override shared Pod settings. CronJobs apply top-level values, then `cronjob.defaults`, then the individual entry. Maps merge and lists are replaced. The chart manages workload selectors and Pod templates. Use the shared Pod values to configure templates.
+- `scaling` supports Deployment and StatefulSet HPA targets, custom metrics and scaling behavior. Resource utilization targets require corresponding resource requests. `podDisruptionBudget` requires one of `minAvailable` or `maxUnavailable`.
+- `service.ports` accepts a native port list and `service.spec` accepts extra fields such as traffic policy and IP family policy. ServiceMonitor is opt-in and requires its CRD and a matching named Service port.
+- `extraResources` accepts complete Kubernetes objects for related resources such as DRA claims and platform-managed resources. Install any required CRDs and controllers first.
+
+The [StatefulSet and Job example](examples/stateful-batch.values.yaml) exercises the StatefulSet rolling update `maxUnavailable` field, enabled by default again in 1.37, along with per-replica PVCs and an Indexed Job. The StatefulSet mounts its generated PVC at `/var/cache/nginx`.
+
+## Create application resources
+
+- `configMaps.enabled` renders named `items` with `data`, `binaryData`, and optional `immutable`. Reference the resulting names from `configMapKeyRef`, `envFrom`, or Pod volumes.
+- `persistentVolumeClaims.enabled` renders named standalone claims from `items[].spec`. Set `retain: true` to ask Helm to keep a claim when the release removes it. Backing-volume lifecycle also depends on the storage provisioner and reclaim policy. Use StatefulSet claim templates for storage allocated separately to each replica.
+- `rbac.enabled` renders namespaced Roles and RoleBindings. Supply explicit rules for each Role. A Binding can reference a Role via `roleName` or use a native `roleRef`. It defaults to the release ServiceAccount when one is configured, and accepts explicit `subjects`.
+
+Each list entry can set `enabled: false`. The [application resources example](examples/app-resources.values.yaml) mounts a ConfigMap and PVC and creates a scoped Role and RoleBinding.
+
+## Configure Gateway API and NetworkPolicy
+
+- Enable `gatewayAPI.enabled` and add named entries to `gateways` and `httpRoutes`. Routes can use `gatewayName` and `servicePort` to attach to a same-namespace Gateway and forward to the chart Service. Use native `spec.parentRefs` and `spec.rules` for shared Gateways, cross-namespace references, filters, and custom backends. Install the Gateway API CRDs and a controller that manages the configured GatewayClass. [HTTPRoute documentation](https://gateway-api.sigs.k8s.io/reference/api-types/httproute/)
+- Enable `networkPolicy.enabled` and add named entries to `policies`. Each policy requires an explicit `spec.policyTypes` list. The default selector matches the release's Deployment, StatefulSet, or DaemonSet Pods. Set `spec.podSelector` to select other Pods. An explicitly empty selector applies to the entire release namespace. Enforcement requires a compatible CNI. [NetworkPolicy documentation](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+
+Set `enabled: false` on an individual entry to skip it. See the [networking example](examples/networking.values.yaml) for a Gateway, route and ingress policy. Adjust its GatewayClass and source namespace to match your cluster.
+
+## Use Secrets as environment variables or files
+
+- **Individual keys** use `containerSpec.env[].valueFrom.secretKeyRef`.
+- **ConfigMap values** use `containerSpec.env[].valueFrom.configMapKeyRef` for one key or `containerSpec.envFrom[].configMapRef` for every key. Use a `configMap` volume and a read-only directory mount when the application reads config files. A projected volume can combine ConfigMap, Secret and Downward API files in one directory.
+- **All Secret keys** use `containerSpec.envFrom[].secretRef` or enable `envFromSecret` and list Kubernetes Secrets in `secretNames`. With no names, the shortcut uses the chart's full application name.
+- **Files** use `podSpec.volumes` with a Secret, projected or CSI source and `containerSpec.volumeMounts` with a read-only directory mount. The `envFromFile` shortcut instead mounts individual keys with `subPath`. Directory-mounted Secret files update eventually. Environment values and `subPath` mounts require a Pod restart to pick up changes.
+- **Environment from a generated file** uses `containerSpec.env[].valueFrom.fileKeyRef`. Have an init container write a Kubernetes env file to a shared `emptyDir` volume, and set the reference's `volumeName`, `path` and `key`. The cluster must support the `EnvFiles` feature. Use regular Secret references for credentials. [Kubernetes env files](https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-via-file/)
+- **External providers** use `secrets.enabled` with a SecretStore or ClusterSecretStore and `secrets.spec.data` or `dataFrom`. When this integration is enabled, legacy `envFromSecret.secretNames` entries become remote extract keys, and the container references the ExternalSecret target. Use the native container fields for additional existing Kubernetes Secrets. [ExternalSecret API](https://external-secrets.io/latest/api/externalsecret/)
+
+Reference credentials stored in a Kubernetes Secret or external provider. Values and rendered manifests may be retained in Helm release history.
+
+## Upgrade from 0.0.1
+
+Use `helm upgrade RELEASE CHART --namespace NAMESPACE --reset-then-reuse-values` to load the new chart defaults while preserving values provided by the existing release. Add your usual environment-specific overrides as needed.
+
+- ExternalSecret defaults to `external-secrets.io/v1` and is now reconciled as a regular release resource. Set `secrets.apiVersion` for an older operator that serves only `v1beta1`. The old pre-install hook can leave an ExternalSecret without Helm release ownership. Before upgrading, verify that the existing ExternalSecret belongs to this release and adopt that specific object using the commands below. For a pre-install migration, provision its dependencies, including any Secrets, ServiceAccount or PVCs used by the hook, before installation or choose a post-install hook. Set `secrets.hooks: pre-install` if you need the old hook order. The hook order alone does not guarantee the operator has synced the target Secret. Migration Pods inherit shared settings. Override `migrationJob.podSpec.volumes` and `migrationJob.containerSpec.volumeMounts` if a pre-upgrade hook must skip PVCs that the upgrade itself creates.
+- Explicit values under `securityContext` now apply. Legacy `securityContext.readOnlyRootFilesystem` is rendered at container level. Verify the image supports those settings, especially `runAsNonRoot`.
+- Move shared CronJob Pod overrides to `cronjob.defaults`. Remove disabled per-job env or mount placeholders if those jobs should inherit enabled shared settings. CronJob and Job Pods are excluded from the chart-generated Service selector.
+- Set `serviceMonitor.enabled: true` to retain monitoring if your release relied on the former implicit default. When `serviceAccount.enabled: false`, the chart no longer creates a ServiceAccount. Set `serviceAccount.name` to reference an existing one.
+
+For an ExternalSecret created by the previous chart's hook, run the following in the release namespace after verifying its name and ownership. Updating the metadata in place preserves the ExternalSecret and its synced Secret.
+
+```sh
+kubectl -n NAMESPACE annotate externalsecret APP_NAME --overwrite \
+  meta.helm.sh/release-name=RELEASE \
+  meta.helm.sh/release-namespace=NAMESPACE \
+  helm.sh/hook- helm.sh/hook-weight-
 ```
 
-## Integrate with your tools
+## Render and verify
 
-- [ ] [Set up project integrations](https://github.com/pen-pal/helm-chart/-/settings/integrations)
+```sh
+helm lint --strict --kube-version 1.37.3 .
+helm template demo . --kube-version 1.37.3 -f examples/cron-sample.values.yaml
+helm template demo . --kube-version 1.37.3 -f examples/stateful-batch.values.yaml
+```
 
-## Collaborate with your team
+For a target cluster, render with its Kubernetes version and validate with `kubectl apply --dry-run=server -f` against the intended context and namespace. This checks cluster policies and installed resource types.
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Run the automated rendering matrix with `ruby tests/render_matrix.rb`. It checks all on/off combinations of six environment and file source groups across controller types, all combinations of the three batch workload switches, bundled examples, and common invalid settings. Add `--schemas` to validate the native resources with kubeconform and Kubernetes schemas for 1.35, 1.36, and 1.37. Controller-specific CRDs require validation on a cluster that serves them.
 
-## Test and Deploy
+The [GitHub Actions workflow](.github/workflows/chart-validation.yaml) runs chart lint and the schema matrix. [`values.schema.json`](values.schema.json) checks chart-owned values such as toggles, list shapes, and workload selection keys. Native Kubernetes specs stay open and are checked against Kubernetes schemas after rendering.
 
-Use the built-in continuous integration in GitLab.
-
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+For a live upgrade test, run `bash tests/upgrade_smoke.sh ISOLATED_KUBECONFIG CHART_0_0_1_DIRECTORY` against a disposable cluster with a default StorageClass and External Secrets Operator serving both `v1beta1` and `v1`. The test installs its own release and fixtures and checks ownership, hook order, and retained storage.

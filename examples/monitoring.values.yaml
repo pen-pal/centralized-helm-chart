@@ -1,0 +1,25 @@
+# Demo HTTP endpoint returning a sample Prometheus metric at /metrics.
+# Requires Prometheus Operator. Change serviceMonitor.namespace and make
+# sure your Prometheus instance selects this ServiceMonitor's labels.
+app:
+  fullnameOverride: example-metrics
+replicas: 1
+image:
+  repository: busybox
+  tag: "1.37"
+containerPort:
+  http: 8080
+service:
+  ports:
+    - {name: metrics, port: 8080, targetPort: http}
+container:
+  command: |
+    mkdir -p /www
+    printf '# TYPE example_ready gauge\nexample_ready 1\n' >/www/metrics
+    exec httpd -f -p 8080 -h /www
+serviceMonitor:
+  enabled: true
+  namespace: monitoring
+  port: metrics
+  path: /metrics
+  interval: 30s

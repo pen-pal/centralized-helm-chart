@@ -1,27 +1,27 @@
 {{- if and .Values.ingress.enabled .Values.ingress.standard.enabled }}
 {{ $app := include "application.fullname" . }}
-{{ $ingressPaths := .Values.ingress.standard.path }}
+
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   labels:
     {{ include "common.labels" . | nindent 4 }}
   name: {{ .Values.app.name }}
+  {{- with mergeOverwrite (deepCopy (.Values.ingress.annotations | default dict)) .Values.ingress.standard.annotations }}
   annotations:
-    {{ include "ingress.standard.annotations" . | nindent 4}}
+    {{- range $name, $value := . }}
+    {{ $name }}: {{ $value | quote }}
+    {{- end }}
+  {{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.standard.className }}
-  {{- if .Values.ingress.standard.tls.enabled }}
+  {{- with .Values.ingress.standard.tls }}
+  {{- if .enabled }}
   tls:
-    {{- if .Values.ingress.standard.tls.hosts }}
-    {{- range $host := .Values.ingress.standard.tls.hosts }}
-    - hosts:
-        - {{ $host }}
-      secretName: "{{ $host }}-tls"
-    {{- end -}}
-    {{- end -}}
+    - hosts: {{- toYaml .hosts | nindent 8 }}
+      secretName: {{ required "ingress.standard.tls.secretName is required when TLS is enabled" .secretName | quote }}
   {{- end }}
-
+  {{- end }}
   rules:
     {{- range .Values.ingress.standard.hosts | default (list (dict "host" (include "application.domain" .) "paths" (default (list (dict "path" "/*" "port" "http")) .Values.ingress.standard.paths))) }}
     - host: {{ .host | quote }}

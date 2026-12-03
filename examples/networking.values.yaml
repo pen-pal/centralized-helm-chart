@@ -1,0 +1,37 @@
+app:
+  fullnameOverride: networked-app
+
+replicas: 1
+containerPort:
+  http: 80
+
+gatewayAPI:
+  enabled: true
+  gateways:
+    - name: app-gateway
+      spec:
+        gatewayClassName: example-class
+        listeners:
+          - name: http
+            protocol: HTTP
+            port: 80
+  httpRoutes:
+    - name: app-http
+      gatewayName: app-gateway
+      servicePort: 80
+      spec:
+        hostnames: [app.example.com]
+
+networkPolicy:
+  enabled: true
+  policies:
+    - name: app-ingress
+      spec:
+        policyTypes: [Ingress]
+        ingress:
+          - from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: gateway-system
+            ports:
+              - {protocol: TCP, port: 80}

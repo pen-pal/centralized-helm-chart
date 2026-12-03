@@ -1,0 +1,41 @@
+# Requires Istio and an ingress gateway workload matching selector.
+# Set the issuer and credential namespace to match your installation.
+app:
+  fullnameOverride: example-mesh-app
+replicas: 1
+image:
+  repository: nginxinc/nginx-unprivileged
+  tag: "1.28"
+containerPort:
+  http: 8080
+service:
+  ports:
+    - {name: http, port: 80, targetPort: http}
+
+ingress:
+  enabled: true
+  istio:
+    enabled: true
+    selector: ingressgateway
+    endpoints: [mesh.example.com]
+    gateway:
+      enabled: true
+    tls:
+      enabled: true
+      secretCertName: example-mesh-tls
+      certificate:
+        # Enable only if cert-manager and the named issuer are installed.
+        enabled: false
+        namespace: istio-system
+        issuerRef: {name: example-issuer, kind: ClusterIssuer, group: cert-manager.io}
+    virtualService:
+      enabled: true
+      config:
+        http:
+          - name: app
+            match:
+              - uri: {prefix: /}
+            route:
+              - destination: {portName: http}
+                weight: 100
+            timeout: 5s

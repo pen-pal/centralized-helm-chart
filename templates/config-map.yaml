@@ -1,0 +1,27 @@
+{{- if .Values.configMaps.enabled }}
+{{- range .Values.configMaps.items }}
+{{- if dig "enabled" true . }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ required "configMaps.items[].name is required" .name | quote }}
+  labels: {{- include "common.labels" $ | nindent 4 }}
+  {{- with .annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- if hasKey . "immutable" }}
+immutable: {{ .immutable }}
+{{- end }}
+{{- with .data }}
+data:
+  {{- range $key, $value := . }}
+  {{ $key | quote }}: {{ $value | toString | quote }}
+  {{- end }}
+{{- end }}
+{{- with .binaryData }}
+binaryData: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

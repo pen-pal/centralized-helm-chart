@@ -1,0 +1,82 @@
+# HTTP Deployment with named ports, probes, resource requests and rolling updates.
+# HPA resource metrics require Metrics Server. Adjust requests to your workload.
+app:
+  name: example-web
+  nameOverride: example-web
+  fullnameOverride: example-web
+
+kind:
+  deployment: true
+
+# Used if scaling.enabled is false.
+replicas: 2
+image:
+  repository: nginxinc/nginx-unprivileged
+  tag: "1.28"
+  pullPolicy: IfNotPresent
+  # pullSecrets: [registry-credentials]
+
+deployment:
+  spec:
+    revisionHistoryLimit: 3
+    minReadySeconds: 5
+    progressDeadlineSeconds: 300
+    strategy:
+      type: RollingUpdate
+      rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+
+containerPort:
+  http: 8080
+service:
+  enabled: true
+  ports:
+    - {name: http, port: 80, targetPort: http}
+
+podLabels:
+  team: platform
+podSpec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    seccompProfile: {type: RuntimeDefault}
+
+containerSpec:
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities: {drop: [ALL]}
+  resources:
+    requests: {cpu: 100m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 128Mi}
+
+kubeProbe:
+  enabled: true
+  startupProbe:
+    httpGet: {path: /, port: http}
+    periodSeconds: 2
+    failureThreshold: 15
+  readiness:
+    httpGet: {path: /, port: http}
+  liveness:
+    httpGet: {path: /, port: http}
+
+scaling:
+  enabled: true
+  replicas: {min: 2, max: 5}
+  type:
+    resource: {cpu: 65, memory: 70}
+  behavior:
+    scaleDown: {stabilizationWindowSeconds: 120}
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+# To scrape an app that actually exposes /metrics, configure a named Service
+# port for the endpoint and set the ServiceMonitor namespace for your Prometheus.
+serviceMonitor:
+  enabled: false
+  namespace: monitoring
+  port: metrics
+  path: /metrics
+  interval: 30s

@@ -1,0 +1,37 @@
+{{- $root := . -}}
+{{- $controllerCount := 0 -}}
+{{- range $key, $kind := dict "deployment" "Deployment" "statefulset" "StatefulSet" "daemonset" "DaemonSet" }}
+  {{- if get $root.Values.kind $key }}
+    {{- $controllerCount = add1 $controllerCount -}}
+    {{- if gt $controllerCount 1 }}{{- fail "Enable only one of kind.deployment, kind.statefulset and kind.daemonset" -}}{{- end }}
+    {{- $settings := get $root.Values $key -}}
+    {{- $spec := deepCopy $settings.spec -}}
+    {{- $config := mergeOverwrite (deepCopy $root.Values) (deepCopy (omit $settings "spec")) -}}
+    {{- if and (ne $kind "DaemonSet") (not $root.Values.scaling.enabled) (not (hasKey $spec "replicas")) }}
+      {{- $_ := set $spec "replicas" ($root.Values.replicas | int) -}}
+    {{- end }}
+    {{- if and $root.Values.scaling.enabled (hasKey $spec "replicas") }}
+      {{- fail "Remove controller spec.replicas when scaling.enabled is true" -}}
+    {{- end }}
+    {{- if eq $kind "Deployment" }}
+      {{- $spec = mergeOverwrite (dict "minReadySeconds" $root.Values.update.minReadySeconds) $spec -}}
+    {{- end }}
+    {{- if eq $kind "StatefulSet" }}
+      {{- $spec = mergeOverwrite (dict "serviceName" (include "application.headlessName" $root)) $spec -}}
+    {{- end }}
+---
+apiVersion: apps/v1
+kind: {{ $kind }}
+metadata:
+  name: {{ include "application.fullname" $root }}
+  labels: {{- include "common.labels" $root | nindent 4 }}
+  annotations: {{- include "common.annotations" $root | nindent 4 }}
+spec:
+  {{- with omit $spec "selector" "template" }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+  selector:
+    matchLabels: {{- include "common.selectorLabels" $root | nindent 6 }}
+  template: {{- include "application.podTemplate" (dict "root" $root "config" $config) | nindent 4 }}
+  {{- end }}
+{{- end }}

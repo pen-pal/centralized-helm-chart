@@ -1,52 +1,18 @@
-{{- if .Values.migrationJob.enabled | default false }}
+{{- if .Values.migrationJob.enabled }}
+{{- $config := mergeOverwrite (deepCopy .Values) (deepCopy .Values.migrationJob) }}
+{{- if .Values.migrationJob.command }}{{- $_ := set $config.container "command" .Values.migrationJob.command }}{{- end }}
+{{- $name := printf "%s-migration" (include "application.fullname" . | trunc 53 | trimSuffix "-") }}
 apiVersion: batch/v1
 kind: Job
 metadata:
   annotations:
-    {{ include "common.annotations" . | nindent 4 }}
-    "helm.sh/hook": pre-install
+    {{- include "common.annotations" . | nindent 4 }}
+    "helm.sh/hook": {{ .Values.migrationJob.hooks | quote }}
     "helm.sh/hook-weight": "5"
-    "helm.sh/hook-delete-policy": hook-succeeded
-  labels:
-    {{ include "common.labels" . | nindent 4 }}
-  name: {{ include "application.fullname" . }}-migration
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+  labels: {{- include "common.labels" . | nindent 4 }}
+  name: {{ $name }}
 spec:
-  backoffLimit: 1
-  template:
-    metadata:
-      name: {{ include "application.fullname" . }}-migration
-    spec:
-      restartPolicy: Never
-      {{- with .Values.image.pullSecrets }}
-      imagePullSecrets:
-        - name: {{ . | quote }}
-      {{- end }}
-      {{- with .Values.securityContent }}
-      securityContext:
-        {{- .toYaml . | nindent 8}}
-      {{- end }}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      containers:
-      - name: {{ include "application.fullname" . }}-migration
-        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-        imagePullPolicy: {{ .Values.image.pullPolicy | default "Always" }}
-        envFrom:
-          {{ include "env.secret" . | nindent 10 }}
-        {{- if .Values.migrationJob.command }}
-        command:
-        {{- range .Values.migrationJob.command }}
-          - {{ . | quote }}
-        {{- end }}
-        {{- end }}
+  {{- toYaml (mergeOverwrite (dict "backoffLimit" 1) (omit .Values.migrationJob.spec "template")) | nindent 2 }}
+  template: {{- include "application.podTemplate" (dict "root" . "config" $config "batch" true "restartPolicy" "Never" "hook" true "containerName" $name) | nindent 4 }}
 {{- end }}

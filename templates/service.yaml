@@ -9,13 +9,20 @@ metadata:
   name: {{ include "application.fullname" . }}
 spec:
   type: {{ .Values.service.type | default "ClusterIP" }}
+  {{- with .Values.service.ports }}
+  ports: {{- toYaml . | nindent 4 }}
+  {{- else }}
   ports:
     {{- range $key, $value := .Values.containerPort }}
     - port: {{ $value }}
       targetPort: {{ $value }}
-      protocol: {{ default "TCP" }}
+      protocol: {{ $.Values.service.protocol | default "TCP" }}
       name: {{ $key }}
     {{- end }}
+  {{- end }}
+  {{- with omit .Values.service.spec "ports" "selector" "type" }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
   selector:
     {{- include "common.selectorLabels" . | nindent 4 }}
 {{- end }}

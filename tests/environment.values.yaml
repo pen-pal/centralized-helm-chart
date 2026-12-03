@@ -1,0 +1,76 @@
+# Matrix inputs. The runner selects subsets of these values.
+extraEnv:
+  enabled: true
+  values:
+    QUOTED: "say \"hello\"\nnext"
+    NUMBER: 42
+    BOOLEAN: false
+envFromSecret:
+  enabled: true
+  secretNames: [legacy-env, legacy-env-extra]
+envFromFile:
+  enabled: true
+  secrets:
+    - name: legacy-file
+      secretName: existing-secret
+      secretKey: app.ini
+      mountPath: /etc/legacy/
+    - name: provider-file
+      mountPath: /etc/provider
+containerSpec:
+  env:
+    - {name: LITERAL, value: "001"}
+    - name: SECRET_KEY
+      valueFrom:
+        secretKeyRef: {name: existing-secret, key: password, optional: false}
+    - name: CONFIG_KEY
+      valueFrom:
+        configMapKeyRef: {name: existing-config, key: mode}
+    - name: POD_NAME
+      valueFrom:
+        fieldRef: {fieldPath: metadata.name}
+    - name: CPU_LIMIT
+      valueFrom:
+        resourceFieldRef: {resource: limits.cpu}
+  envFrom:
+    - secretRef: {name: existing-secret, optional: true}
+      prefix: SECRET_
+    - configMapRef: {name: existing-config}
+      prefix: CONFIG_
+  volumeMounts:
+    - {name: native-secret, mountPath: /etc/secrets, readOnly: true}
+    - {name: native-config, mountPath: /etc/config, readOnly: true}
+    - {name: projected-config, mountPath: /etc/projected, readOnly: true}
+    - {name: csi-secret, mountPath: /mnt/csi, readOnly: true}
+podSpec:
+  volumes:
+    - name: native-secret
+      secret:
+        secretName: existing-secret
+        items: [{key: password, path: credential}]
+    - name: native-config
+      configMap:
+        name: existing-config
+        items: [{key: mode, path: mode.env}]
+    - name: projected-config
+      projected:
+        sources:
+          - secret: {name: existing-secret, items: [{key: password, path: secret}]}
+          - configMap: {name: existing-config, items: [{key: mode, path: config}]}
+          - downwardAPI:
+              items:
+                - path: pod-name
+                  fieldRef: {fieldPath: metadata.name}
+    - name: csi-secret
+      csi:
+        driver: secrets-store.csi.k8s.io
+        readOnly: true
+        volumeAttributes: {secretProviderClass: example}
+secrets:
+  enabled: true
+  secretStore: {name: matrix-vault, kind: ClusterSecretStore}
+  spec:
+    target: {name: synced-secret}
+    data:
+      - secretKey: custom
+        remoteRef: {key: provider-path, property: custom}

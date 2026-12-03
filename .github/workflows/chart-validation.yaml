@@ -1,0 +1,39 @@
+name: Chart validation
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: Install validation tools
+        env:
+          HELM_VERSION: v4.3.2
+          KUBECONFORM_VERSION: v0.8.0
+        run: |
+          tools_dir="$RUNNER_TEMP/chart-tools"
+          mkdir -p "$tools_dir"
+          curl --fail --silent --show-error --location "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" |
+            tar -xz --directory "$tools_dir" --strip-components=1 linux-amd64/helm
+          curl --fail --silent --show-error --location "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" |
+            tar -xz --directory "$tools_dir" kubeconform
+          echo "$tools_dir" >> "$GITHUB_PATH"
+      - name: Lint examples
+        run: |
+          helm lint --strict --kube-version 1.37.3 .
+          for values in examples/*.values.yaml; do
+            helm lint --strict --kube-version 1.37.3 . -f "$values"
+          done
+      - name: Validate rendered Kubernetes resources
+        run: ruby tests/render_matrix.rb --schemas

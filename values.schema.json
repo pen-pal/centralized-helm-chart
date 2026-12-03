@@ -1,0 +1,152 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Centralized application chart values",
+  "type": "object",
+  "properties": {
+    "replicas": {"type": "integer", "minimum": 0},
+    "kind": {
+      "type": "object",
+      "properties": {
+        "deployment": {"type": "boolean"},
+        "statefulset": {"type": "boolean"},
+        "daemonset": {"type": "boolean"},
+        "cronjob": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "app": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"},
+        "nameOverride": {"type": "string"},
+        "fullnameOverride": {"type": "string"},
+        "defaultLabels": {"type": "object"}
+      }
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "repository": {"type": "string"},
+        "tag": {"type": ["string", "number"]},
+        "digest": {"type": "string"},
+        "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]},
+        "pullSecrets": {"oneOf": [{"type": "string"}, {"$ref": "#/definitions/strings"}]}
+      }
+    },
+    "podAnnotations": {
+      "anyOf": [{"type": "object"}, {"type": "array", "maxItems": 0}]
+    },
+    "deployment": {"$ref": "#/definitions/workload"},
+    "statefulset": {"$ref": "#/definitions/workload"},
+    "daemonset": {"$ref": "#/definitions/workload"},
+    "jobs": {"type": "array", "items": {"$ref": "#/definitions/workload"}},
+    "cronjob": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "defaults": {"$ref": "#/definitions/workload"},
+        "jobs": {"type": "array", "items": {"$ref": "#/definitions/workload"}}
+      }
+    },
+    "migrationJob": {
+      "allOf": [
+        {"$ref": "#/definitions/workload"},
+        {"properties": {"hooks": {"type": "string"}, "command": {"$ref": "#/definitions/command"}}}
+      ]
+    },
+    "container": {
+      "type": "object",
+      "properties": {"command": {"$ref": "#/definitions/command"}, "args": {"$ref": "#/definitions/strings"}}
+    },
+    "podSpec": {"type": "object"},
+    "containerSpec": {"type": "object"},
+    "extraEnv": {
+      "type": "object",
+      "properties": {"enabled": {"type": "boolean"}, "values": {"type": "object"}}
+    },
+    "envFromSecret": {
+      "type": "object",
+      "properties": {"enabled": {"type": "boolean"}, "secretNames": {"$ref": "#/definitions/strings"}}
+    },
+    "envFromFile": {
+      "type": "object",
+      "properties": {"enabled": {"type": "boolean"}, "secrets": {"$ref": "#/definitions/objects"}}
+    },
+    "secrets": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "apiVersion": {"enum": ["external-secrets.io/v1", "external-secrets.io/v1beta1"]},
+        "hooks": {"type": "string"},
+        "spec": {"type": "object"}
+      }
+    },
+    "scaling": {"$ref": "#/definitions/toggle"},
+    "podDisruptionBudget": {"$ref": "#/definitions/toggle"},
+    "service": {"$ref": "#/definitions/toggle"},
+    "serviceAccount": {"$ref": "#/definitions/toggle"},
+    "serviceMonitor": {"$ref": "#/definitions/toggle"},
+    "ingress": {"$ref": "#/definitions/toggle"},
+    "configReloader": {"$ref": "#/definitions/toggle"},
+    "gatewayAPI": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "gateways": {"$ref": "#/definitions/resources"},
+        "httpRoutes": {"$ref": "#/definitions/resources"}
+      },
+      "additionalProperties": false
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {"enabled": {"type": "boolean"}, "policies": {"$ref": "#/definitions/resources"}},
+      "additionalProperties": false
+    },
+    "configMaps": {"$ref": "#/definitions/resourceList"},
+    "persistentVolumeClaims": {"$ref": "#/definitions/resourceList"},
+    "rbac": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "roles": {"$ref": "#/definitions/resources"},
+        "roleBindings": {"$ref": "#/definitions/resources"}
+      },
+      "additionalProperties": false
+    },
+    "extraResources": {"$ref": "#/definitions/objects"}
+  },
+  "definitions": {
+    "strings": {"type": "array", "items": {"type": "string"}},
+    "objects": {"type": "array", "items": {"type": "object"}},
+    "command": {"oneOf": [{"type": "string"}, {"$ref": "#/definitions/strings"}]},
+    "toggle": {"type": "object", "properties": {"enabled": {"type": "boolean"}}},
+    "workload": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"},
+        "schedule": {"type": "string"},
+        "spec": {"type": "object"},
+        "jobSpec": {"type": "object"},
+        "podSpec": {"type": "object"},
+        "containerSpec": {"type": "object"}
+      }
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "enabled": {"type": "boolean"},
+          "name": {"type": "string"},
+          "spec": {"type": "object"},
+          "annotations": {"type": "object"}
+        }
+      }
+    },
+    "resourceList": {
+      "type": "object",
+      "properties": {"enabled": {"type": "boolean"}, "items": {"$ref": "#/definitions/resources"}},
+      "additionalProperties": false
+    }
+  }
+}

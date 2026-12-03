@@ -2,3 +2,7 @@
 **._*
 
 test**
+!/tests/
+!/tests/render_matrix.rb
+!/tests/environment.values.yaml
+!/tests/upgrade_smoke.sh

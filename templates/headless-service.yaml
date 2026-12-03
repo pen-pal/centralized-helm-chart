@@ -1,0 +1,19 @@
+{{- if and .Values.kind.statefulset (not .Values.statefulset.spec.serviceName) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "application.headlessName" . }}
+  labels: {{- include "common.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: {{ .Values.statefulset.publishNotReadyAddresses }}
+  selector: {{- include "common.selectorLabels" . | nindent 4 }}
+  {{- with .Values.containerPort }}
+  ports:
+    {{- range $name, $port := . }}
+    - name: {{ $name }}
+      port: {{ $port }}
+      protocol: {{ $.Values.service.protocol | default "TCP" }}
+    {{- end }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,15 @@
+{{- range .Values.jobs }}
+{{- $config := mergeOverwrite (deepCopy $.Values) (deepCopy .) }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ required "jobs[].name is required" .name | quote }}
+  labels: {{- include "common.labels" $ | nindent 4 }}
+  annotations: {{- include "common.annotations" $ | nindent 4 }}
+spec:
+  {{- with omit (.spec | default dict) "template" }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+  template: {{- include "application.podTemplate" (dict "root" $ "config" $config "batch" true "restartPolicy" "Never") | nindent 4 }}
+{{- end }}

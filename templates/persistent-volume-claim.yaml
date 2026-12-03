@@ -1,0 +1,21 @@
+{{- if .Values.persistentVolumeClaims.enabled }}
+{{- range .Values.persistentVolumeClaims.items }}
+{{- if dig "enabled" true . }}
+{{- $spec := required "persistentVolumeClaims.items[].spec is required" .spec }}
+{{- $annotations := deepCopy (.annotations | default dict) }}
+{{- if .retain }}
+  {{- $_ := set $annotations "helm.sh/resource-policy" "keep" }}
+{{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ required "persistentVolumeClaims.items[].name is required" .name | quote }}
+  labels: {{- include "common.labels" $ | nindent 4 }}
+  {{- with $annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec: {{- toYaml $spec | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- end }}

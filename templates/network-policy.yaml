@@ -1,0 +1,25 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $names := dict }}
+{{- range .Values.networkPolicy.policies }}
+{{- if dig "enabled" true . }}
+{{- $name := required "networkPolicy.policies[].name is required" .name }}
+{{- if hasKey $names $name }}{{- fail (printf "Duplicate NetworkPolicy name %q" $name) }}{{- end }}
+{{- $_ := set $names $name true }}
+{{- $spec := deepCopy (.spec | default dict) }}
+{{- if not (hasKey $spec "podSelector") }}
+  {{- $_ := set $spec "podSelector" (dict "matchLabels" (include "common.selectorLabels" $ | fromYaml)) }}
+{{- end }}
+{{- $_ := required "NetworkPolicy spec.policyTypes is required" $spec.policyTypes }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name | quote }}
+  labels: {{- include "common.labels" $ | nindent 4 }}
+  {{- with .annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec: {{- toYaml $spec | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- end }}

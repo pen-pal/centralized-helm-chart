@@ -8,11 +8,18 @@ metadata:
   annotations:
     {{ include "common.annotations" . | nindent 4 }}
 spec:
-  {{- if .Values.podDisruptionBudget.minAvailable }}
+  {{- $pdb := .Values.podDisruptionBudget }}
+  {{- if eq (hasKey $pdb "minAvailable") (hasKey $pdb "maxUnavailable") }}
+    {{- fail "Set exactly one of podDisruptionBudget.minAvailable or maxUnavailable" }}
+  {{- end }}
+  {{- if hasKey $pdb "minAvailable" }}
   minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
   {{- end }}
-  {{- if .Values.podDisruptionBudget.maxUnavailable }}
+  {{- if hasKey $pdb "maxUnavailable" }}
   maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  {{- end }}
+  {{- with $pdb.unhealthyPodEvictionPolicy }}
+  unhealthyPodEvictionPolicy: {{ . }}
   {{- end }}
   selector:
     matchLabels:

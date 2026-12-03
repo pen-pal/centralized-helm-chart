@@ -1,0 +1,66 @@
+app:
+  fullnameOverride: example-worker
+
+replicas: 1
+image:
+  repository: busybox
+  tag: "1.37"
+service:
+  enabled: false
+
+configMaps:
+  enabled: true
+  items:
+    - name: worker-config
+      data:
+        MODE: development
+        app.env: |
+          INTERVAL=30
+
+persistentVolumeClaims:
+  enabled: true
+  items:
+    - name: worker-cache
+      retain: true
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi
+
+rbac:
+  enabled: true
+  roles:
+    - name: worker-config-reader
+      rules:
+        - apiGroups: [""]
+          resources: [configmaps]
+          resourceNames: [worker-config]
+          verbs: [get]
+  roleBindings:
+    - name: worker-config-reader
+      roleName: worker-config-reader
+
+container:
+  command: |
+    echo "Running in $MODE"
+    cat /etc/worker/app.env
+    exec sleep 3600
+containerSpec:
+  env:
+    - name: MODE
+      valueFrom:
+        configMapKeyRef: {name: worker-config, key: MODE}
+  volumeMounts:
+    - {name: config, mountPath: /etc/worker, readOnly: true}
+    - {name: cache, mountPath: /var/cache/worker}
+podSpec:
+  volumes:
+    - name: config
+      configMap:
+        name: worker-config
+        items:
+          - {key: app.env, path: app.env}
+    - name: cache
+      persistentVolumeClaim:
+        claimName: worker-cache

@@ -1,0 +1,38 @@
+kind:
+  deployment: false
+
+service:
+  enabled: false
+
+image:
+  repository: busybox
+  tag: "1.37"
+
+cronjob:
+  enabled: true
+  jobs:
+    - name: example-cron
+      spec:
+        schedule: "10 0 * * *"
+        timeZone: Etc/UTC
+        successfulJobsHistoryLimit: 0
+      jobSpec:
+        backoffLimit: 2
+        ttlSecondsAfterFinished: 3600
+      container:
+        command: ["sh", "-c", "date"]
+
+# A standalone Job. Change its name to run a new version of an immutable Job.
+jobs:
+  - name: example-once-v1
+    spec: {backoffLimit: 1, ttlSecondsAfterFinished: 3600}
+    container:
+      command: ["sh", "-c", "echo 'running one time'"]
+
+# The hook runs before regular chart resources are installed or upgraded.
+# A real migration should use credentials that are already available.
+migrationJob:
+  enabled: true
+  hooks: pre-install,pre-upgrade
+  spec: {backoffLimit: 1}
+  command: ["sh", "-c", "echo 'running migration hook'"]

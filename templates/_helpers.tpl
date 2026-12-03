@@ -59,7 +59,7 @@ helm.sh/chart: {{ .Values.app.name}}-{{ .Chart.Version }}
 meta.helm.sh/release-namespace: {{ include "common.namespace" . }}
 meta.helm.shv1.0.0/release-name: {{ .Values.app.name}}-{{ .Chart.Version }}
 {{- if .Values.app.defaultLabels }}
-{{- range $key, $value := .Values.application.defaultLabels }}
+{{- range $key, $value := .Values.app.defaultLabels }}
 {{ $key }}: {{ $value | quote }}
 {{- end }}
 {{- end }}
@@ -153,4 +153,8 @@ find right domain for the environment
 {{- $domains := dict "development" "test.com" "indonesia" "test.com" "alston" "test.com" "nepal" "test.com.np" "production" "test.com" -}}
 {{- $environment := include "application.environment" . -}}
 {{- printf "%s.%s" $subdomain (default (get $domains $environment) $root) -}}
+{{- end -}}
+
+{{- define "application.headlessName" -}}
+{{- printf "%s-headless" (include "application.fullname" . | trunc 54 | trimSuffix "-") -}}
 {{- end -}}

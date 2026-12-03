@@ -1,0 +1,84 @@
+app:
+  name: example
+  fullnameOverride: example
+
+kind:
+  deployment: false
+  statefulset: true
+
+replicas: 2
+image:
+  repository: nginxinc/nginx-unprivileged
+  tag: "1.28"
+containerPort:
+  http: 8080
+
+statefulset:
+  containerSpec:
+    volumeMounts:
+      - name: credentials
+        mountPath: /var/run/app-credentials
+        readOnly: true
+      - name: cache
+        mountPath: /var/cache/nginx
+  spec:
+    updateStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 1
+    persistentVolumeClaimRetentionPolicy:
+      whenDeleted: Retain
+      whenScaled: Retain
+    volumeClaimTemplates:
+      - metadata:
+          name: cache
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 1Gi
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+
+podSpec:
+  automountServiceAccountToken: false
+  volumes:
+    - name: credentials
+      secret:
+        secretName: example-credentials
+        items:
+          - key: token
+            path: token
+
+containerSpec:
+  env:
+    - name: API_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: example-credentials
+          key: token
+  envFrom:
+    - secretRef:
+        name: example-settings
+        optional: true
+  volumeMounts:
+    - name: credentials
+      mountPath: /var/run/app-credentials
+      readOnly: true
+
+jobs:
+  - name: example-index-v1
+    image:
+      repository: busybox
+      tag: "1.37"
+    container:
+      command: ["sh", "-c", "echo Indexing"]
+    spec:
+      completionMode: Indexed
+      completions: 2
+      parallelism: 2
+      backoffLimitPerIndex: 1
+      ttlSecondsAfterFinished: 3600

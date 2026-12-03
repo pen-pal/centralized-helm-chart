@@ -1,98 +1,30 @@
-{{- if and (.Values.cronjob.enabled | default false) (.Values.cronjob.enabled | default false) }}
-{{ $image := printf "%s:%s" .Values.image.repository .Values.image.tag }}
-{{ $imagePullPolicy := .Values.image.pullPolicy }}
-{{ $imagePullSecrets := .Values.image.pullSecrets }}
-{{ $appName := include "application.fullname" . }}
-{{ $annotations := include "common.annotations" . }}
-{{ $labels := include "common.labels" . }}
-{{ $podAnnotations := include "common.podAnnotations" . }}
-{{ $envVolumeMount := include "env.volumeMount" . | default "" }}
-{{ $envVolumes := include "env.volumes" . | default "" }}
-{{ $tolerations := .Values.tolerations }}
-{{ $affinity := .Values.affinity }}
-{{ $nodeSelector := .Values.nodeSelector }}
-{{ $securityContext := .Values.securityContext }}
-
+{{- if or .Values.cronjob.enabled .Values.kind.cronjob }}
 {{- range .Values.cronjob.jobs }}
+{{- $config := mergeOverwrite (deepCopy $.Values) (deepCopy $.Values.cronjob.defaults) (deepCopy .) }}
+{{- $spec := mergeOverwrite (dict "concurrencyPolicy" "Forbid" "startingDeadlineSeconds" 60 "successfulJobsHistoryLimit" 1 "failedJobsHistoryLimit" 1) (deepCopy (.spec | default dict)) }}
+{{- if and (not $spec.schedule) .schedule }}{{- $_ := set $spec "schedule" .schedule }}{{- end }}
+{{- $_ := set $spec "schedule" (required "cronjob.jobs[].schedule or spec.schedule is required" $spec.schedule) }}
+{{- $name := required "cronjob.jobs[].name is required" .name }}
+{{- if gt (len $name) 52 }}{{- fail "CronJob names must be 52 characters or fewer" }}{{- end }}
+---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  annotations:
-    {{ $annotations | nindent 4 }}
-  labels:
-    {{ $labels | nindent 4 }}
-  name: {{ .name }}
+  name: {{ $name | quote }}
+  labels: {{- include "common.labels" $ | nindent 4 }}
+  annotations: {{- include "common.annotations" $ | nindent 4 }}
 spec:
-  schedule: "{{ .schedule }}"
-  concurrencyPolicy: "Forbid"
-  startingDeadlineSeconds: 60
-  successfulJobsHistoryLimit: 1
-  failedJobsHistoryLimit: 1
+  {{- toYaml (omit $spec "jobTemplate") | nindent 2 }}
   jobTemplate:
     spec:
+      {{- with omit (.jobSpec | default dict) "template" }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
       template:
-        metadata:
-          labels:
-            {{ $labels | nindent 12 }}
-          {{- if $podAnnotations }}
-          annotations:
-            {{ $podAnnotations . | nindent 12 }}
-          {{- end }}
-        spec:
-          containers:
-          - name: {{ $appName }}-cron
-            image: {{ $image }}
-            imagePullPolicy: {{ $imagePullPolicy }}
-            {{- if .container.command }}
-            command:
-            {{- range .container.command }}
-              - {{ . | quote }}
-            {{- end }}
-            {{- end }}
-            {{- if $.Values.extraEnv.enabled | default false }}
-            env:
-              {{ include "env.extraEnv" $ | default "" | nindent 14 }}
-            {{- end }}
-            {{- if $.Values.envFromSecret.enabled | default false }}
-            envFrom:
-              {{ include "env.secret" $ | default "" | nindent 14 }}
-            {{- end }}
-            {{- if $.Values.cronjob.persistence.enabled | default false }}
-            volumeMounts:
-              {{ $envVolumeMount | default "" | nindent 14  }}
-              {{- if $.Values.cronjob.persistence.enabled | default false }}
-              {{- toYaml .volumeMount.volumes | default "" | nindent 14 }}
-              {{- end }}
-            {{- end }}
-            {{- with .workingDir }}
-            workingDir: {{ . | quote}}
-            {{- end }}
-          restartPolicy: OnFailure
-          {{- with $imagePullSecrets }}
-          imagePullSecrets:
-            - name: {{ . | quote }}
-          {{- end }}
-          {{- if $.Values.cronjob.persistence.enabled | default false }}
-          volumes:
-            {{ $envVolumes | default "" | nindent 12 }}
-            {{- if $.Values.cronjob.persistence.enabled | default false }}
-            - name: {{ $.Values.cronjob.persistence.claimName }}
-              persistentVolumeClaim:
-                claimName: {{ $.Values.cronjob.persistence.claimName }}
-            {{- end }}
-          {{- end }}
-          {{- with $nodeSelector }}
-          nodeSelector:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          {{- with $affinity }}
-          affinity:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          {{- with $tolerations }}
-          tolerations:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
----
+        {{- $persistence := dict }}
+        {{- if $.Values.cronjob.persistence.enabled }}
+          {{- $persistence = $.Values.cronjob.persistence }}
+        {{- end }}
+        {{- include "application.podTemplate" (dict "root" $ "config" $config "batch" true "restartPolicy" "OnFailure" "persistence" $persistence "containerName" (printf "%s-cron" (include "application.fullname" $ | trunc 58 | trimSuffix "-"))) | nindent 8 }}
 {{- end }}
 {{- end }}

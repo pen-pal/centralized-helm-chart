@@ -1,16 +1,24 @@
 {{- if and .Values.ingress.enabled .Values.ingress.istio.enabled .Values.ingress.istio.virtualService.enabled }}
 {{- $vsConfig := .Values.ingress.istio.virtualService.config }}
-{{- $defaultHost := printf "%s.%s.svc.cluster.local" (.Values.app.name | default .Release.Name) .Release.Namespace }}
-{{- $defaultPort := (first (keys .Values.containerPort)) }}
+{{- $defaultHost := printf "%s.%s.svc.cluster.local" (include "application.fullname" .) .Release.Namespace }}
+{{- $servicePorts := deepCopy (.Values.containerPort | default dict) }}
+{{- with .Values.service.ports }}
+  {{- $servicePorts = dict }}
+  {{- range . }}
+    {{- $_ := set $servicePorts (.name | default "") .port }}
+  {{- end }}
+{{- end }}
+{{- $firstPort := keys $servicePorts | sortAlpha | first | default "" }}
+{{- $defaultPort := get $servicePorts "http" | default (get $servicePorts $firstPort) | default 80 }}
 
-apiVersion: networking.istio.io/v1beta1
+apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
   name: {{ .Release.Name }}
   namespace: {{ .Release.Namespace }}
   labels:
     app: {{ .Release.Name }}
-    environment: {{ .Values.env }}
+    environment: {{ include "application.environment" . | quote }}
 spec:
   hosts:
   {{- range .Values.ingress.istio.endpoints }}
@@ -40,7 +48,7 @@ spec:
     - destination:
         host: {{ $route.destination.host | default $defaultHost }}
         port:
-          number: {{ $route.destination.portNumber | default $defaultPort }}
+          number: {{ $route.destination.portNumber | default (get $servicePorts ($route.destination.portName | default "http")) | default $defaultPort }}
         {{- if $route.destination.subset }}
         subset: {{ $route.destination.subset | quote }}
         {{- end }}

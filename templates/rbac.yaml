@@ -1,0 +1,37 @@
+{{- if .Values.rbac.enabled }}
+{{- range .Values.rbac.roles }}
+{{- if dig "enabled" true . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ required "rbac.roles[].name is required" .name | quote }}
+  labels: {{- include "common.labels" $ | nindent 4 }}
+rules: {{- toYaml (required "rbac.roles[].rules is required" .rules) | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- range .Values.rbac.roleBindings }}
+{{- if dig "enabled" true . }}
+{{- $ref := .roleRef }}
+{{- if not $ref }}
+  {{- $ref = dict "apiGroup" "rbac.authorization.k8s.io" "kind" "Role" "name" (required "RoleBinding roleName or roleRef is required" .roleName) }}
+{{- end }}
+{{- $subjects := .subjects }}
+{{- if not (hasKey . "subjects") }}
+  {{- $account := $.Values.serviceAccount.name }}
+  {{- if and (not $account) $.Values.serviceAccount.enabled }}
+    {{- $account = include "application.fullname" $ }}
+  {{- end }}
+  {{- $subjects = list (dict "kind" "ServiceAccount" "name" (required "RoleBinding subjects or an application ServiceAccount is required" $account) "namespace" $.Release.Namespace) }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ required "rbac.roleBindings[].name is required" .name | quote }}
+  labels: {{- include "common.labels" $ | nindent 4 }}
+roleRef: {{- toYaml $ref | nindent 2 }}
+subjects: {{- toYaml $subjects | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- end }}

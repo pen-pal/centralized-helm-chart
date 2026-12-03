@@ -1,0 +1,28 @@
+# A Pod on each eligible node. Adapt nodeSelector/tolerations for your agent.
+app:
+  fullnameOverride: example-node-agent
+kind:
+  deployment: false
+  daemonset: true
+image:
+  repository: busybox
+  tag: "1.37"
+service:
+  enabled: false
+daemonset:
+  spec:
+    minReadySeconds: 5
+    updateStrategy:
+      type: RollingUpdate
+      rollingUpdate: {maxUnavailable: 1}
+podSpec:
+  automountServiceAccountToken: false
+  nodeSelector:
+    kubernetes.io/os: linux
+container:
+  command: 'echo "Node: $NODE_NAME"; exec sleep 3600'
+containerSpec:
+  env:
+    - name: NODE_NAME
+      valueFrom:
+        fieldRef: {fieldPath: spec.nodeName}

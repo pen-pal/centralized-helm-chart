@@ -13,7 +13,7 @@ spec:
       path: {{ .Values.serviceMonitor.path | default "/metrics" }}
   namespaceSelector:
     matchNames:
-      - {{ .Values.serviceMonitor.namespace }} 
+      - {{ .Release.Namespace }}
   selector:
     matchLabels:
       {{- include "common.selectorLabels" . | nindent 6 }}

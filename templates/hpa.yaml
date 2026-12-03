@@ -1,4 +1,5 @@
 {{- if .Values.scaling.enabled }}
+{{- if not (or .Values.kind.deployment .Values.kind.statefulset) }}{{- fail "scaling.enabled requires a Deployment or StatefulSet" }}{{- end }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -12,25 +13,20 @@ spec:
   minReplicas: {{ .Values.scaling.replicas.min | default 1 }}
   scaleTargetRef:
     apiVersion: apps/v1
-    kind: Deployment
+    kind: {{ ternary "StatefulSet" "Deployment" .Values.kind.statefulset }}
     name: {{ include "application.fullname" . }}
-  metrics:
-    {{- if .Values.scaling.type.resource }}
-    {{- if .Values.scaling.type.resource.memory }}
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: {{ .Values.scaling.type.resource.memory | default 80 }}
+  {{- with .Values.scaling.behavior }}
+  behavior: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- $metrics := .Values.scaling.metrics }}
+  {{- if not $metrics }}
+    {{- range $name, $target := .Values.scaling.type.resource }}
+      {{- if $target }}
+        {{- $metrics = append $metrics (dict "type" "Resource" "resource" (dict "name" $name "target" (dict "type" "Utilization" "averageUtilization" $target))) }}
+      {{- end }}
     {{- end }}
-    {{- if .Values.scaling.type.resource.cpu }}
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          type: Utilization
-          averageUtilization: {{ .Values.scaling.type.resource.cpu | default 80 }}
-    {{- end }}
-    {{- end }}
+  {{- end }}
+  {{- with $metrics }}
+  metrics: {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- end }}

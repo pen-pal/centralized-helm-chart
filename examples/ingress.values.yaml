@@ -1,0 +1,27 @@
+# Traditional Ingress. Use an IngressClass available on your cluster and
+# provision the TLS Secret in the release namespace before enabling TLS.
+app:
+  fullnameOverride: example-ingress-app
+replicas: 1
+image:
+  repository: nginxinc/nginx-unprivileged
+  tag: "1.28"
+containerPort:
+  http: 8080
+service:
+  ports:
+    - {name: http, port: 80, targetPort: http}
+
+ingress:
+  enabled: true
+  standard:
+    enabled: true
+    className: nginx
+    hosts:
+      - host: app.example.com
+        paths:
+          - {path: /, pathType: Prefix, port: http}
+    tls:
+      enabled: true
+      secretName: example-ingress-tls
+      hosts: [app.example.com]

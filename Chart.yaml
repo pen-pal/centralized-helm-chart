@@ -1,6 +1,17 @@
 apiVersion: v2
-name: app 
-description: A centralized helm chart for apps
+name: app
+description: Reusable Helm chart for Kubernetes applications, services and batch workloads
+home: https://pen-pal.github.io/kubernetes-app-helm-chart/
+sources:
+  - https://github.com/pen-pal/kubernetes-app-helm-chart
+keywords:
+  - kubernetes
+  - application
+  - deployment
+  - statefulset
+  - daemonset
+  - cronjob
+  - gateway-api
 # A chart can be either an 'application' or a 'library' chart.
 #
 # Application charts are a collection of templates that can be packaged into versioned archives

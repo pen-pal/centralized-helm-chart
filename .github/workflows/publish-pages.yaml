@@ -1,0 +1,58 @@
+name: Publish Helm repository
+
+on:
+  push:
+    tags: ['chart-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      pages: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - uses: actions/configure-pages@v5
+        id: pages
+      - name: Install Helm
+        env:
+          HELM_VERSION: v4.3.2
+        run: |
+          tools_dir="$RUNNER_TEMP/chart-tools"
+          mkdir -p "$tools_dir"
+          curl --fail --silent --show-error --location "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" |
+            tar -xz --directory "$tools_dir" --strip-components=1 linux-amd64/helm
+          echo "$tools_dir" >> "$GITHUB_PATH"
+      - name: Build chart repository
+        env:
+          REPOSITORY_URL: ${{ steps.pages.outputs.base_url }}
+        run: bash scripts/build-chart-repository.sh "$RUNNER_TEMP/helm-repository" "$REPOSITORY_URL"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/helm-repository
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

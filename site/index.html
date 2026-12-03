@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Install a reusable Helm chart for Kubernetes Deployments, StatefulSets, DaemonSets, Jobs and CronJobs.">
+  <title>Kubernetes App Helm Chart</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.65; }
+    body { margin: 0 auto; max-width: 52rem; padding: 3rem 1.25rem; }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; }
+    pre { overflow-x: auto; padding: 1rem; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: .5rem; }
+    a { text-underline-offset: .2em; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Kubernetes App Helm Chart</h1>
+  <p>Deploy a Kubernetes service, stateful application, node agent, or batch workload with one Helm chart.</p>
+  <h2>Install with Helm</h2>
+  <pre><code>helm repo add kubernetes-app __REPOSITORY_URL__/
+helm repo update kubernetes-app
+helm show values kubernetes-app/app</code></pre>
+  <p>Use a values file to set your workload type, replicas, image, ports, and optional resources.</p>
+  <pre><code>helm upgrade --install demo kubernetes-app/app \
+  --namespace demo --create-namespace -f my-values.yaml</code></pre>
+  <h2>Configuration files</h2>
+  <ul>
+    <li><a href="values.yaml">Default values</a></li>
+    <li><a href="examples/sample.values.yaml">HTTP Deployment</a></li>
+    <li><a href="examples/stateful-batch.values.yaml">StatefulSet and Indexed Job</a></li>
+    <li><a href="examples/cron-sample.values.yaml">Scheduled and standalone Jobs</a></li>
+    <li><a href="examples/networking.values.yaml">Gateway API and NetworkPolicy</a></li>
+    <li><a href="index.yaml">Helm index</a></li>
+  </ul>
+  <p><a href="https://github.com/pen-pal/kubernetes-app-helm-chart">GitHub source and full documentation</a></p>
+</main>
+</body>
+</html>

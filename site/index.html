@@ -3,37 +3,120 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Install a reusable Helm chart for Kubernetes Deployments, StatefulSets, DaemonSets, Jobs and CronJobs.">
-  <title>Kubernetes App Helm Chart</title>
+  <meta name="description" content="Deploy Kubernetes applications with Centralized Helm. Browse tested values files for web services, stateful workloads, node agents, and batch jobs.">
+  <title>Centralized Helm</title>
   <style>
-    :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.65; }
-    body { margin: 0 auto; max-width: 52rem; padding: 3rem 1.25rem; }
-    h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; }
-    pre { overflow-x: auto; padding: 1rem; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: .5rem; }
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.6; --line: color-mix(in srgb, CanvasText 18%, Canvas); --surface: color-mix(in srgb, CanvasText 5%, Canvas); }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header, main, footer { max-width: 72rem; margin: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
+    nav, footer { display: flex; flex-wrap: wrap; gap: 1rem; }
+    nav { padding-block: 1.25rem; border-bottom: 1px solid var(--line); }
+    h1 { font-size: clamp(2.5rem, 7vw, 4.5rem); line-height: 1.05; margin: 2.5rem 0 1rem; letter-spacing: -.045em; }
+    header > p { max-width: 62ch; font-size: 1.15rem; }
+    section { margin-block: 3rem; }
+    h2 { margin-bottom: .65rem; }
     a { text-underline-offset: .2em; }
+    pre { overflow-x: auto; padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; font-size: .875rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); gap: 1rem; }
+    .grid > * { min-width: 0; }
+    .examples { padding: 0; list-style: none; }
+    .examples li { padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; }
+    .examples h3, .examples p { margin: 0; }
+    .examples p { margin-top: .4rem; }
+    dl { margin: 0; }
+    dl > div { padding: .65rem 0; border-bottom: 1px solid var(--line); }
+    dt { font-weight: 650; }
+    dd { margin: .2rem 0 0; }
+    footer { padding-block: 1.5rem; border-top: 1px solid var(--line); }
   </style>
 </head>
 <body>
+<header>
+  <nav aria-label="Project">
+    <a href="#quick-start">Quick start</a>
+    <a href="#values">Values reference</a>
+    <a href="#examples">Examples</a>
+    <a href="https://github.com/penpalabs/centralized-helm">GitHub</a>
+  </nav>
+  <h1>Centralized Helm</h1>
+  <p>Deploy web services, StatefulSets, DaemonSets, and batch jobs from one Helm chart. Keep a values file for each application and enable the networking, storage, and monitoring it requires.</p>
+</header>
 <main>
-  <h1>Kubernetes App Helm Chart</h1>
-  <p>Deploy a Kubernetes service, stateful application, node agent, or batch workload with one Helm chart.</p>
-  <h2>Install with Helm</h2>
-  <pre><code>helm repo add kubernetes-app __REPOSITORY_URL__/
-helm repo update kubernetes-app
-helm show values kubernetes-app/app</code></pre>
-  <p>Use a values file to set your workload type, replicas, image, ports, and optional resources.</p>
-  <pre><code>helm upgrade --install demo kubernetes-app/app \
-  --namespace demo --create-namespace -f my-values.yaml</code></pre>
-  <h2>Configuration files</h2>
-  <ul>
-    <li><a href="values.yaml">Default values</a></li>
-    <li><a href="examples/sample.values.yaml">HTTP Deployment</a></li>
-    <li><a href="examples/stateful-batch.values.yaml">StatefulSet and Indexed Job</a></li>
-    <li><a href="examples/cron-sample.values.yaml">Scheduled and standalone Jobs</a></li>
-    <li><a href="examples/networking.values.yaml">Gateway API and NetworkPolicy</a></li>
-    <li><a href="index.yaml">Helm index</a></li>
-  </ul>
-  <p><a href="https://github.com/pen-pal/kubernetes-app-helm-chart">GitHub source and full documentation</a></p>
+  <section id="quick-start">
+    <h2>Quick start</h2>
+    <p>Deploy one nginx replica with an internal HTTP Service and a readiness probe. You’ll need Helm, kubectl, and a Kubernetes cluster. The <a href="index.yaml">repository index</a> lists published versions. The renamed chart starts at <code>0.2.0</code>.</p>
+    <div class="grid">
+      <div>
+        <h3>Download and install</h3>
+        <pre><code>helm repo add centralized __REPOSITORY_URL__/
+helm repo update centralized
+curl -fLO __REPOSITORY_URL__/examples/quickstart.values.yaml
+
+helm upgrade --install demo centralized/centralized-helm \
+  --version 0.2.0 --namespace demo --create-namespace \
+  -f quickstart.values.yaml --wait
+
+kubectl -n demo port-forward svc/demo 8080:80</code></pre>
+        <p>Open <a href="http://localhost:8080">localhost:8080</a>. Stop the port forward with Ctrl+C and remove the demo with <code>helm uninstall demo --namespace demo</code>.</p>
+        <p>Working from a source checkout? Use <code>.</code> as the chart reference and omit <code>--version</code>.</p>
+      </div>
+      <div>
+        <h3>What the values file sets</h3>
+        <pre><code class="language-yaml">app:
+  fullnameOverride: demo
+replicas: 1
+image:
+  repository: nginx
+  tag: "1.28"
+  pullPolicy: IfNotPresent
+containerPort:
+  http: 80
+service:
+  enabled: true
+  type: ClusterIP
+containerSpec:
+  readinessProbe:
+    httpGet:
+      path: /
+      port: http</code></pre>
+        <p><a href="examples/quickstart.values.yaml" download>Download quickstart.values.yaml</a></p>
+      </div>
+    </div>
+  </section>
+  <section id="values">
+    <h2>Values reference</h2>
+    <p>Start with a small override file. Helm merges maps and replaces lists when you layer values files with <code>-f</code>. Review the <a href="values.yaml">commented defaults</a> and the <a href="https://github.com/penpalabs/centralized-helm/blob/HEAD/docs/configuration.md">configuration guide</a> for field details and workload-specific precedence.</p>
+    <dl>
+      <div><dt><code>app.fullnameOverride</code></dt><dd>Sets the generated resource name. Use a distinct value for each release in a namespace, or set it to an empty string to derive the name from the release.</dd></div>
+      <div><dt><code>kind</code> and <code>replicas</code></dt><dd>Deployment is enabled by default. Disable it before enabling StatefulSet or DaemonSet. Deployment and StatefulSet default to zero replicas. An enabled HPA manages the replica count.</dd></div>
+      <div><dt><code>image</code> and <code>containerPort</code></dt><dd>Set the image repository and tag, then map a port name to the port your application listens on. Quote numeric-looking tags such as <code>"1.28"</code>.</dd></div>
+      <div><dt><code>service</code></dt><dd>Enables a Service for the primary workload. Use <code>service.ports</code> to set ports and targets explicitly, or disable the Service for a batch-only release.</dd></div>
+      <div><dt><code>podSpec</code> and <code>containerSpec</code></dt><dd>Pass native Kubernetes fields such as volumes, node placement, environment variables, probes, and resource requests. Reference existing Secrets by name.</dd></div>
+      <div><dt><code>cronjob.jobs</code>, <code>jobs</code>, and <code>migrationJob</code></dt><dd>Configure scheduled tasks, standalone Jobs, and Helm migration hooks. Disable the default Deployment for releases that only run jobs.</dd></div>
+    </dl>
+  </section>
+  <section id="examples">
+    <h2>Examples by workload</h2>
+    <p>Each example is a standalone values file. Read its prerequisites and render it with <code>helm template</code> before installing. Adjust names, image tags, and cluster-specific references.</p>
+    <ul class="examples grid">
+      <li><h3><a href="examples/sample.values.yaml">HTTP Deployment</a></h3><p>Named HTTP port, rollout settings, resource requests, probes, autoscaling, and a disruption budget. The example HPA uses CPU and memory metrics.</p></li>
+      <li><h3><a href="examples/stateful-batch.values.yaml">StatefulSet and Indexed Job</a></h3><p>Headless Service, per-replica storage, and a parallel Indexed Job. Supply a matching StorageClass and Secret.</p></li>
+      <li><h3><a href="examples/daemonset.values.yaml">DaemonSet</a></h3><p>Runs a BusyBox example on eligible Linux nodes and injects each node name through the Downward API.</p></li>
+      <li><h3><a href="examples/cron-sample.values.yaml">Batch and migration jobs</a></h3><p>Runs a scheduled task, a one-off Job, and a Helm migration hook. Shows time zone, retry, and cleanup settings.</p></li>
+      <li><h3><a href="examples/app-resources.values.yaml">Application resources</a></h3><p>Creates a ConfigMap, a PVC, and namespace-scoped RBAC. Shows how to reference the configuration from the primary container.</p></li>
+      <li><h3><a href="examples/secret-sources.values.yaml">Secret sources</a></h3><p>Uses Secret keys as environment variables and files. The ExternalSecret section requires the External Secrets Operator and a configured store.</p></li>
+      <li><h3><a href="examples/networking.values.yaml">Gateway API and NetworkPolicy</a></h3><p>Routes traffic to the chart Service and restricts ingress. Requires Gateway API CRDs and a controller, plus a CNI that enforces NetworkPolicy.</p></li>
+      <li><h3><a href="examples/ingress.values.yaml">Ingress and TLS</a></h3><p>Routes an HTTP hostname through an Ingress controller and terminates TLS with an existing Secret.</p></li>
+      <li><h3><a href="examples/istio.values.yaml">Istio routing</a></h3><p>Uses an Istio Gateway and VirtualService with an optional cert-manager Certificate.</p></li>
+      <li><h3><a href="examples/monitoring.values.yaml">Prometheus monitoring</a></h3><p>Scrapes a named Service port with a ServiceMonitor. Requires the Prometheus Operator CRD.</p></li>
+    </ul>
+  </section>
 </main>
+<footer>
+  <a href="https://github.com/penpalabs/centralized-helm">Source and issues</a>
+  <a href="https://github.com/penpalabs/centralized-helm/blob/HEAD/LICENSE">MIT license</a>
+  <a href="index.yaml">Helm repository index</a>
+</footer>
 </body>
 </html>

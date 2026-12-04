@@ -1,33 +1,56 @@
-# Kubernetes App Helm Chart
+# Centralized Helm
 
 Deploy a Kubernetes application with one reusable Helm chart. Choose a Deployment, StatefulSet, or DaemonSet, then enable the Jobs, networking, storage, and access controls your application needs. Configure native Kubernetes fields through values and use the same chart across environments.
 
-- [Helm repository](https://pen-pal.github.io/kubernetes-app-helm-chart/)
+- [Helm repository](https://penpalabs.github.io/centralized-helm/)
 - [Configuration guide](docs/configuration.md)
 - [Default values](values.yaml)
 
 ## Quick start
 
-Install the published chart with Helm. This example starts one nginx replica and creates a ClusterIP Service.
+Use Helm to render the chart locally. To install, you also need `kubectl` and access to a Kubernetes cluster. The [quick-start values](examples/quickstart.values.yaml) deploy one nginx replica, expose an internal HTTP Service, and check that nginx is ready to accept requests.
+
+From a checkout of this repository:
 
 ```sh
-helm repo add kubernetes-app https://pen-pal.github.io/kubernetes-app-helm-chart/
-helm repo update kubernetes-app
+helm template demo . --namespace demo -f examples/quickstart.values.yaml
 
-helm upgrade --install demo kubernetes-app/app \
-  --version 0.1.0 \
+helm upgrade --install demo . \
   --namespace demo --create-namespace \
-  --set app.fullnameOverride=demo \
-  --set replicas=1 \
-  --set image.repository=nginx \
-  --set-string image.tag=1.28 \
-  --set containerPort.http=80 \
-  --wait
+  -f examples/quickstart.values.yaml --wait
 
 kubectl -n demo port-forward svc/demo 8080:80
 ```
 
-Open [localhost:8080](http://localhost:8080) while the port forward is running. Without overrides, the chart's Deployment starts at zero replicas and its default resource name is `test-app`. Set an application-specific `app.fullnameOverride` when installing multiple releases into the same namespace.
+Open [localhost:8080](http://localhost:8080) while the port forward is running. Stop it with Ctrl+C and remove the release with `helm uninstall demo --namespace demo`.
+
+### Install from GitHub Pages
+
+Once version `0.2.0` is published, use `centralized/centralized-helm` as the chart reference. The repository index lists published versions.
+
+```sh
+helm repo add centralized https://penpalabs.github.io/centralized-helm/
+helm repo update centralized
+helm search repo centralized/centralized-helm --versions
+
+helm upgrade --install demo centralized/centralized-helm \
+  --version 0.2.0 --namespace demo --create-namespace \
+  -f examples/quickstart.values.yaml --wait
+```
+
+## Configure a release
+
+Keep one small values file per application or environment. Helm merges maps and replaces lists when you pass multiple `-f` files. See the [configuration guide](docs/configuration.md) for the workload-specific override order.
+
+| Value | What it controls |
+| --- | --- |
+| `app.fullnameOverride` | Kubernetes resource names. Set a distinct name for each release in the same namespace, or use an empty string to let the chart derive the name. |
+| `kind` | Enables the primary controller. Deployment is enabled by default. Disable it when selecting StatefulSet or DaemonSet. |
+| `replicas` | Desired Pod count for Deployments and StatefulSets. Defaults to zero. An enabled HPA manages the count. |
+| `image.repository`, `image.tag` | Container image and version. Quote numeric-looking tags such as `"1.28"`. |
+| `containerPort`, `service` | Named container ports and the Kubernetes Service that exposes them. Use `service.ports` for explicit Service ports and targets. |
+| `podSpec`, `containerSpec` | Native Pod and primary container settings such as volumes, resource requests, probes, and Secret references. |
+| `cronjob.jobs`, `jobs`, `migrationJob` | Schedules, standalone Jobs, and migration hooks. Disable the Deployment and Service for a batch-only release. |
 
 ## Pick an example
 
@@ -35,6 +58,7 @@ Each file is a standalone values override. Download or copy the closest example 
 
 | I want to… | Values example |
 | --- | --- |
+| Start a minimal web service | [Quick-start Deployment](examples/quickstart.values.yaml) |
 | Deploy a web service with probes, HPA and a disruption budget | [HTTP Deployment](examples/sample.values.yaml) |
 | Run a stateful service with per-replica storage | [StatefulSet and Indexed Job](examples/stateful-batch.values.yaml) |
 | Run an agent on each eligible node | [DaemonSet](examples/daemonset.values.yaml) |
@@ -45,8 +69,7 @@ Each file is a standalone values override. Download or copy the closest example 
 | Scrape application metrics | [Prometheus ServiceMonitor](examples/monitoring.values.yaml) |
 
 ```sh
-helm template demo kubernetes-app/app --version 0.1.0 \
-  --namespace demo -f my-values.yaml
+helm template demo . --namespace demo -f examples/sample.values.yaml
 ```
 
 ## What the chart manages
@@ -76,4 +99,6 @@ ruby tests/render_matrix.rb --schemas
 
 Publish a chart version by pushing a `chart-v<VERSION>` tag that matches `Chart.yaml`. The [Pages workflow](.github/workflows/publish-pages.yaml) builds the Helm repository from those versioned tags so older releases remain available. See the [release guide](docs/releasing.md).
 
-[License](LICENSE)
+## License
+
+[MIT](LICENSE)

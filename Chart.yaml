@@ -1,9 +1,9 @@
 apiVersion: v2
-name: app
+name: centralized-helm
 description: Reusable Helm chart for Kubernetes applications, services and batch workloads
-home: https://pen-pal.github.io/kubernetes-app-helm-chart/
+home: https://penpalabs.github.io/centralized-helm/
 sources:
-  - https://github.com/pen-pal/kubernetes-app-helm-chart
+  - https://github.com/penpalabs/centralized-helm
 keywords:
   - kubernetes
   - application
@@ -24,7 +24,7 @@ type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.1.0
+version: 0.2.0
 # This is the version number of the application being deployed. This version number should be
 # incremented each time you make changes to the application. Versions are not expected to
 # follow Semantic Versioning. They should reflect the version the application is using.

@@ -6,6 +6,7 @@ Each file is a standalone set of overrides for [`values.yaml`](../values.yaml). 
 
 | Example | What it shows |
 | --- | --- |
+| [Quick-start Deployment](../examples/quickstart.values.yaml) | One nginx replica, an internal Service and an HTTP readiness probe |
 | [HTTP Deployment](../examples/sample.values.yaml) | Named ports, rollout strategy, resource requests and limits, probes, HPA and PDB |
 | [StatefulSet and Indexed Job](../examples/stateful-batch.values.yaml) | Headless Service, per-replica claims, PVC retention and Secret injection |
 | [DaemonSet](../examples/daemonset.values.yaml) | Node placement, rolling updates and node name from the Downward API |

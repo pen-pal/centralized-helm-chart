@@ -1,0 +1,18 @@
+# A single nginx replica with an internal HTTP Service.
+app:
+  fullnameOverride: demo
+replicas: 1
+image:
+  repository: nginx
+  tag: "1.28"
+  pullPolicy: IfNotPresent
+containerPort:
+  http: 80
+service:
+  enabled: true
+  type: ClusterIP
+containerSpec:
+  readinessProbe:
+    httpGet:
+      path: /
+      port: http

@@ -16,8 +16,11 @@ cd "$chart_root"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 signing_args=()
+# Signing is optional for local builds. HELM_SIGNING_KEY_NAME is the key's
+# user ID ("Name <email>"), which Helm uses to pick the key from the keyring.
 if [[ -n "${HELM_SIGNING_KEYRING:-}" ]]; then
-  signing_args=(--sign --key "Centralized Helm Release Signing" --keyring "$HELM_SIGNING_KEYRING")
+  : "${HELM_SIGNING_KEY_NAME:?HELM_SIGNING_KEY_NAME is required with HELM_SIGNING_KEYRING}"
+  signing_args=(--sign --key "$HELM_SIGNING_KEY_NAME" --keyring "$HELM_SIGNING_KEYRING")
 fi
 tags=$(git tag --list 'chart-v*' --sort=version:refname)
 

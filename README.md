@@ -113,13 +113,16 @@ Helm leaves PersistentVolumeClaims marked `retain: true` in place, as well as cl
 
 ### 🔏 Verify the chart signature
 
-Download the [release signing key](https://penpalabs.github.io/centralized-helm/helm-signing-key.asc). Check that its fingerprint is `1D04D75FFEDE6880798C8FEA9B9A306872EBF9B4`, then verify the chart:
+Download the [release signing key](https://penpalabs.github.io/centralized-helm/helm-signing-key.asc). Check that its fingerprint is `C9FA B340 5D47 7EFE 0412  82AD E9BC 178C C69C 17E6`, then verify the chart:
 
 ```sh
 curl -fLO https://penpalabs.github.io/centralized-helm/helm-signing-key.asc
 gpg --show-keys --fingerprint helm-signing-key.asc
 helm pull centralized/centralized-helm --verify --keyring ./helm-signing-key.asc
 ```
+
+> [!NOTE]
+> The signing key was rotated on 2026-12-04, and every published version was re-signed with the new key. If you saved the previous key (`1D04 D75F … 72EB F9B4`), download the key again.
 
 For the OCI chart, verify its keyless [cosign](https://docs.sigstore.dev/cosign/) signature:
 

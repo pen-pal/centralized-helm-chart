@@ -11,16 +11,16 @@
 
 # Application identity and workload selection
 app:
-  name: test-app
-  nameOverride: test-app
-  # Clear this to derive the resource name from the release and nameOverride.
-  fullnameOverride: test-app
+  # Resource names default to the release name. nameOverride appends a suffix
+  # (<release>-<nameOverride>). fullnameOverride sets the exact name.
+  name: "" # Short name for annotations. Defaults to nameOverride, then the release name.
+  nameOverride: ""
+  fullnameOverride: ""
   # defaultLabels: {team: platform}
 
+# Environment name used in Istio labels and the fallback Ingress hostname.
+# Set the release namespace with Helm's --namespace flag.
 environment: production
-# Overrides the namespace recorded by the chart's common metadata helper.
-# Set the actual release namespace using Helm's --namespace flag.
-namespaceOverride: ""
 
 # Enable at most one of deployment, statefulset and daemonset. Batch workloads
 # can run alongside any of them. For batch-only use, disable deployment and service.
@@ -31,7 +31,7 @@ kind:
   cronjob: false # Alias for cronjob.enabled.
 
 # Deployment or StatefulSet replicas. HPA owns the count when scaling is enabled.
-replicas: 0
+replicas: 1
 
 deployment:
   spec: {}

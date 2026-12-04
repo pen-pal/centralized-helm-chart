@@ -58,7 +58,7 @@ def check_pod(document, template, values)
   expected_mounts = values.dig("containerSpec", "volumeMounts").to_a
   if values.key?("envFromFile")
     [["legacy-file", "existing-secret", "app.ini", "/etc/legacy"],
-     ["provider-file", values.key?("secrets") ? "synced-secret" : "test-app", "config.yaml", "/etc/provider"]].each do |name, secret, key, directory|
+     ["provider-file", values.key?("secrets") ? "synced-secret" : "matrix", "config.yaml", "/etc/provider"]].each do |name, secret, key, directory|
       expected_volumes += [{"name" => name, "secret" => {"secretName" => secret, "items" => [{"key" => key, "path" => key}]}}]
       expected_mounts += [{"name" => name, "mountPath" => "#{directory}/#{key}", "subPath" => key, "readOnly" => true}]
     end
@@ -131,10 +131,10 @@ def workload_matrix(version, manifests)
       documents = render(values, version)
       names = pods(documents).map { |doc, _| doc.dig("metadata", "name") }.sort
       expected = []
-      expected << "test-app" if controller
+      expected << "matrix" if controller
       expected << "test" if cron
       expected << "standalone" if job
-      expected << "test-app-migration" if migration
+      expected << "matrix-migration" if migration
       assert(names == expected.sort, "Wrong workloads for #{controller}, cron=#{cron}, job=#{job}, migration=#{migration}")
       documents.each { |doc| manifests[YAML.dump(doc)] = true }
     end
@@ -233,6 +233,10 @@ def check_integrations(version, manifests)
   route = resources.fetch("VirtualService").first.dig("spec", "http", 0, "route", 0, "destination")
   assert(route == {"host" => "matrix-app.workloads.svc.cluster.local", "port" => {"number" => 80}}, "Wrong Istio destination")
   assert(resources.fetch("Certificate").first.dig("metadata", "namespace") == "mesh", "Wrong certificate namespace")
+  %w[Ingress/matrix-app Gateway/matrix-app-istio VirtualService/matrix-app Certificate/matrix-app-cert].each do |ref|
+    assert(index.key?(ref.split("/")), "#{ref} does not use the full name")
+  end
+  assert(resources.fetch("VirtualService").first.dig("spec", "gateways") == ["matrix-app-istio"], "VirtualService gateway mismatch")
   assert(index.key?(["ConfigMap", "external-config"]), "Extra resources missing")
   assert(!resources.key?("ServiceAccount"), "Unexpected ServiceAccount")
   cron = index.fetch(["CronJob", "indexed-cron"]).fetch("spec")

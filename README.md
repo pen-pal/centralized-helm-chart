@@ -1,116 +1,390 @@
 # Centralized Helm
 
-Deploy a Kubernetes application with one reusable Helm chart. Choose a Deployment, StatefulSet, or DaemonSet, then enable the Jobs, networking, storage, and access controls your application needs. Configure native Kubernetes fields through values and use the same chart across environments.
+[![Chart validation](https://github.com/penpalabs/centralized-helm/actions/workflows/chart-validation.yaml/badge.svg)](https://github.com/penpalabs/centralized-helm/actions/workflows/chart-validation.yaml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/penpalabs/centralized-helm/blob/main/LICENSE)
 
-- [Helm repository](https://penpalabs.github.io/centralized-helm/)
-- [Configuration guide](docs/configuration.md)
-- [Default values](values.yaml)
+One reusable Helm chart for running your own applications on Kubernetes.
 
-## Quick start
+Most teams copy the same Deployment, Service, Ingress and HPA templates into every repository. This chart puts them in one place instead. Each application keeps only a small values file that describes its image, ports and the features it needs. You turn on features such as an Ingress, an autoscaler or a CronJob in that file. You don't write any templates.
 
-Use Helm to render the chart locally. To install, you also need `kubectl` and access to a Kubernetes cluster. The [quick-start values](examples/quickstart.values.yaml) deploy one nginx replica, expose an internal HTTP Service, and check that nginx is ready to accept requests.
+- **One chart, many apps.** Install it once per application, with a different values file each time.
+- **Native Kubernetes fields.** `podSpec`, `containerSpec` and the `*.spec` blocks accept plain Kubernetes YAML, so you aren't limited to the fields the chart wraps.
+- **Tested.** CI lints every example and renders hundreds of value combinations against Kubernetes 1.35, 1.36 and 1.37 schemas.
+- **Signed releases.** Every published chart archive has a provenance file you can verify.
 
-From a checkout of this repository:
+**Contents:** [What it creates](#what-the-chart-creates) · [Prerequisites](#prerequisites) · [Install](#install) · [How values work](#how-values-work) · [Examples](#examples) · [Parameters](#parameters) · [Upgrading](#upgrading) · [Development](#development)
 
-```sh
-helm template demo . --namespace demo -f examples/quickstart.values.yaml
+## What the chart creates
 
-helm upgrade --install demo . \
-  --namespace demo --create-namespace \
-  -f examples/quickstart.values.yaml --wait
+Pick at most one long-running workload. Batch workloads can run next to it or on their own.
 
-kubectl -n demo port-forward svc/demo 8080:80
-```
+| Area | Resources |
+| --- | --- |
+| Workloads | Deployment, StatefulSet or DaemonSet, plus CronJobs, Jobs and a Helm-hook migration Job |
+| Networking | Service, headless Service, Ingress, Gateway API Gateway and HTTPRoute, Istio Gateway and VirtualService, NetworkPolicy |
+| Configuration | ConfigMaps, ExternalSecret (External Secrets Operator), env vars, Secret and ConfigMap mounts |
+| Operations | HorizontalPodAutoscaler, PodDisruptionBudget, ServiceMonitor (Prometheus Operator), Stakater Reloader annotation |
+| Access and storage | ServiceAccount (with optional AWS IRSA role), Roles, RoleBindings, PersistentVolumeClaims |
+| Anything else | `extraResources` takes complete Kubernetes objects |
 
-Open [localhost:8080](http://localhost:8080) while the port forward is running. Stop it with Ctrl+C and remove the release with `helm uninstall demo --namespace demo`.
+Integrations that rely on CRDs, such as ExternalSecret, ServiceMonitor, Gateway API, Istio and cert-manager, are off by default. Enable one only after its operator and CRDs are installed in the cluster.
 
-### Install from GitHub Pages
+## Prerequisites
 
-Install the published chart as `centralized/centralized-helm`. Download the quick-start values directly from GitHub Pages to run this example without a checkout.
+- Kubernetes 1.35 or later. CI tests 1.35, 1.36 and 1.37.
+- Helm 4. CI uses Helm 4.3.2, which you also need for `--verify`. Helm 3 is not tested.
+
+## Install
+
+### From the Helm repository
 
 ```sh
 helm repo add centralized https://penpalabs.github.io/centralized-helm/
 helm repo update centralized
-helm search repo centralized/centralized-helm --versions
-curl -fLO https://penpalabs.github.io/centralized-helm/examples/quickstart.values.yaml
 
-helm upgrade --install demo centralized/centralized-helm \
-  --version 0.2.0 --namespace demo --create-namespace \
-  -f quickstart.values.yaml --wait
+# See the published versions
+helm search repo centralized/centralized-helm --versions
+
+# Install with a values file
+helm upgrade --install my-app centralized/centralized-helm \
+  --namespace my-app --create-namespace \
+  -f my-app.values.yaml
 ```
+
+Add `--version X.Y.Z` to pin a chart version. Pin the version in production so an unrelated chart release can't change your app.
+
+### Try it in 30 seconds
+
+The [quick-start values](https://github.com/penpalabs/centralized-helm/blob/main/examples/quickstart.values.yaml) deploy one nginx replica behind an internal Service:
+
+```sh
+curl -fLO https://penpalabs.github.io/centralized-helm/examples/quickstart.values.yaml
+helm upgrade --install demo centralized/centralized-helm \
+  --namespace demo --create-namespace -f quickstart.values.yaml --wait
+kubectl -n demo port-forward svc/demo 8080:80   # open http://localhost:8080
+```
+
+### From source
+
+```sh
+git clone https://github.com/penpalabs/centralized-helm.git
+cd centralized-helm
+helm upgrade --install demo . --namespace demo --create-namespace -f examples/quickstart.values.yaml
+```
+
+### Uninstall
+
+```sh
+helm uninstall my-app --namespace my-app
+```
+
+Helm leaves PersistentVolumeClaims marked `retain: true` in place, as well as claims created by StatefulSet `volumeClaimTemplates`. Delete them yourself if you no longer need the data.
 
 ### Verify the chart signature
 
-With Helm 4.3 or later, download the [release signing key](https://penpalabs.github.io/centralized-helm/helm-signing-key.asc) and check that its fingerprint matches `1D04D75FFEDE6880798C8FEA9B9A306872EBF9B4` before using it.
+Download the [release signing key](https://penpalabs.github.io/centralized-helm/helm-signing-key.asc). Check that its fingerprint is `1D04D75FFEDE6880798C8FEA9B9A306872EBF9B4`, then verify the chart:
 
 ```sh
 curl -fLO https://penpalabs.github.io/centralized-helm/helm-signing-key.asc
 gpg --show-keys --fingerprint helm-signing-key.asc
-helm pull centralized/centralized-helm --version 0.2.0 \
-  --verify --keyring ./helm-signing-key.asc
+helm pull centralized/centralized-helm --verify --keyring ./helm-signing-key.asc
 ```
 
-## Configure a release
+## How values work
 
-Keep one small values file per application or environment. Helm merges maps and replaces lists when you pass multiple `-f` files. See the [configuration guide](docs/configuration.md) for the workload-specific override order.
+The chart's defaults live in [`values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/values.yaml). Don't edit that file. Write your own file that holds only the settings you change, and pass it to Helm.
 
-| Value | What it controls |
-| --- | --- |
-| `app.fullnameOverride` | Kubernetes resource names. Set a distinct name for each release in the same namespace, or use an empty string to let the chart derive the name. |
-| `kind` | Enables the primary controller. Deployment is enabled by default. Disable it when selecting StatefulSet or DaemonSet. |
-| `replicas` | Desired Pod count for Deployments and StatefulSets. Defaults to zero. An enabled HPA manages the count. |
-| `image.repository`, `image.tag` | Container image and version. Quote numeric-looking tags such as `"1.28"`. |
-| `containerPort`, `service` | Named container ports and the Kubernetes Service that exposes them. Use `service.ports` for explicit Service ports and targets. |
-| `podSpec`, `containerSpec` | Native Pod and primary container settings such as volumes, resource requests, probes, and Secret references. |
-| `cronjob.jobs`, `jobs`, `migrationJob` | Schedules, standalone Jobs, and migration hooks. Disable the Deployment and Service for a batch-only release. |
+### A minimal values file for your app
 
-## Pick an example
+```yaml
+# my-app.values.yaml
+app:
+  fullnameOverride: my-app        # Optional. Resources are named after the release by default.
 
-Each file is a standalone values override. Download or copy the closest example and pass it with `-f`. Read its prerequisites before enabling integrations.
+replicas: 2
+image:
+  repository: ghcr.io/acme/my-app
+  tag: "1.4.2"                    # Quote tags so YAML keeps them as strings.
+  pullPolicy: IfNotPresent
 
-| I want to… | Values example |
-| --- | --- |
-| Start a minimal web service | [Quick-start Deployment](examples/quickstart.values.yaml) |
-| Deploy a web service with probes, HPA and a disruption budget | [HTTP Deployment](examples/sample.values.yaml) |
-| Run a stateful service with per-replica storage | [StatefulSet and Indexed Job](examples/stateful-batch.values.yaml) |
-| Run an agent on each eligible node | [DaemonSet](examples/daemonset.values.yaml) |
-| Schedule a task or run a one-time Job or migration | [Batch workloads](examples/cron-sample.values.yaml) |
-| Load Secret and ConfigMap values into environment variables and files | [Secret sources](examples/secret-sources.values.yaml) · [ConfigMap, PVC and RBAC](examples/app-resources.values.yaml) |
-| Route HTTP traffic and restrict Pod access | [Gateway API and NetworkPolicy](examples/networking.values.yaml) |
-| Use an Ingress controller or Istio | [Ingress](examples/ingress.values.yaml) · [Istio](examples/istio.values.yaml) |
-| Scrape application metrics | [Prometheus ServiceMonitor](examples/monitoring.values.yaml) |
+containerPort:
+  http: 8080                      # Named container ports. The Service mirrors them.
+
+containerSpec:                    # Any native container field
+  readinessProbe:
+    httpGet: {path: /healthz, port: http}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 256Mi}
+  env:
+    - name: LOG_LEVEL
+      value: info
+```
 
 ```sh
-helm template demo . --namespace demo -f examples/sample.values.yaml
+helm upgrade --install my-app centralized/centralized-helm -n my-app -f my-app.values.yaml
 ```
 
-## What the chart manages
+### Ways to pass values
 
-| Area | Options |
+| Method | Example | Use it for |
+| --- | --- | --- |
+| `-f` / `--values` | `-f base.yaml -f prod.yaml` | Everything you keep in Git. You can pass it more than once. |
+| `--set` | `--set replicas=3` | One-off overrides, such as in CI. |
+| `--set-string` | `--set-string image.tag=1.30` | Values that must stay strings, such as image tags that look like numbers. |
+| `--set-json` | `--set-json 'podSpec.tolerations=[{"operator":"Exists"}]'` | Lists and objects on the command line. |
+| `--set-file` | `--set-file configMaps.items[0].data.app\.conf=./app.conf` | Loading a value from a local file. |
+
+**Precedence (lowest to highest):** chart `values.yaml`, then each `-f` file in the order given, then `--set*` flags. Later sources win.
+
+**Merging:** Helm merges maps key by key, but a list from a later source **replaces** the whole list from an earlier one. To change one entry of `cronjob.jobs`, `jobs` or `containerSpec.env`, repeat the full list in the later file. To remove a default map key, set it to `null`.
+
+**Validation:** [`values.schema.json`](https://github.com/penpalabs/centralized-helm/blob/main/values.schema.json) checks the chart's own keys, such as types, toggles and list shapes. Helm rejects an invalid file before rendering. Native Kubernetes blocks are not checked by the schema. Kubernetes validates them when you apply.
+
+### Layering files across environments
+
+The usual pattern for a team that runs many apps from this chart:
+
+```text
+deploy/
+├── base.values.yaml          # Organization defaults: security context, pull secrets, labels
+└── api/
+    ├── values.yaml           # Settings for the app: image, ports, probes
+    ├── values.staging.yaml   # Staging changes only: replicas, hostnames
+    └── values.prod.yaml      # Production changes only: HPA, PDB, resources
+```
+
+```sh
+helm upgrade --install api centralized/centralized-helm --version X.Y.Z \
+  -n api -f deploy/base.values.yaml -f deploy/api/values.yaml -f deploy/api/values.prod.yaml
+```
+
+### How workloads inherit settings
+
+Top-level Pod settings apply to every workload the chart renders: the main controller, Jobs, CronJobs and the migration Job. Settings like these:
+
+`image`, `container`, `containerPort`, `podSpec`, `containerSpec`, `securityContext`, `resource`, `nodeSelector`, `extraEnv` and the rest
+
+To change a setting for one workload only, repeat the key inside that workload's section. The same merge rules apply: maps merge, lists replace.
+
+| Workload | Effective settings |
 | --- | --- |
-| Workloads | Deployment, StatefulSet, DaemonSet, CronJob, standalone Jobs, Helm migration hooks |
-| Configuration | Literal env vars, Secret and ConfigMap refs, projected and CSI volumes, External Secrets Operator, init-generated env files |
-| Traffic | Services, Ingress, Gateway API, Istio, NetworkPolicy, optional cert-manager Certificate |
-| Operations | HPA, PodDisruptionBudget, probes, ServiceMonitor, Stakater Reloader annotations |
-| Application resources | ConfigMaps, PVCs, ServiceAccounts, Roles and RoleBindings |
+| Deployment, StatefulSet or DaemonSet | top-level → `deployment.*` / `statefulset.*` / `daemonset.*` |
+| Job | top-level → `jobs[i].*` |
+| CronJob | top-level → `cronjob.defaults` → `cronjob.jobs[i].*` |
+| Migration Job | top-level → `migrationJob.*` |
 
-Choose at most one of Deployment, StatefulSet, and DaemonSet. Batch workloads can run alongside it. Use `podSpec` and `containerSpec` for native Pod and primary container fields. Optional integrations require the corresponding cluster controllers or CRDs. The [configuration guide](docs/configuration.md) covers precedence, storage, Secret injection, and networking.
+```yaml
+image: {repository: ghcr.io/acme/api, tag: "2.0.0"}
+cronjob:
+  enabled: true
+  jobs:
+    - name: api-nightly-report
+      schedule: "0 2 * * *"
+      container: {command: ["./api", "report"]}  # Same image, different command
+      resource:
+        value: {requests: {cpu: 50m}}            # Overrides only for this CronJob
+```
 
-## Compatibility and upgrades
+Each controller's `spec` field (`deployment.spec`, `jobs[i].spec` and so on) is the native Kubernetes spec. The chart always sets `selector` and `template` itself. Use `podSpec` and `containerSpec` to change the Pod.
 
-The render and schema matrix covers Kubernetes **1.35, 1.36, and 1.37**. A Kubernetes 1.37 kind cluster was used for workload smoke tests and the Helm upgrade from `0.0.1` to `0.1.0`. Validate Gateway and NetworkPolicy behavior with the controller and CNI you deploy.
+### Inspect what you deployed
 
-Upgrading from `0.0.1`? Read the [upgrade notes](docs/configuration.md#upgrade-from-001) before upgrading, especially if the chart previously created an ExternalSecret as a Helm hook.
+```sh
+helm show values centralized/centralized-helm      # Chart defaults
+helm template my-app centralized/centralized-helm -f my-app.values.yaml   # Render without installing
+helm get values my-app -n my-app                   # Values you supplied for a live release
+helm get manifest my-app -n my-app                 # What Helm applied
+```
 
-## Development and releases
+## Examples
+
+Each file in [`examples/`](https://github.com/penpalabs/centralized-helm/tree/main/examples) is a complete, standalone values file that CI tests. Copy the closest one and edit it. The examples are also published at `https://penpalabs.github.io/centralized-helm/examples/<file>` and included in the chart package (`helm pull --untar`).
+
+| I want to… | Example |
+| --- | --- |
+| Start with a minimal web service | [`quickstart.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/quickstart.values.yaml) |
+| Run a production-style web service with probes, HPA and a PDB | [`sample.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/sample.values.yaml) |
+| Run a StatefulSet with per-replica storage, plus an Indexed Job | [`stateful-batch.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/stateful-batch.values.yaml) |
+| Run one Pod on every node | [`daemonset.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/daemonset.values.yaml) |
+| Run CronJobs, one-off Jobs and a migration hook | [`cron-sample.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/cron-sample.values.yaml) |
+| Load Secrets as env vars or files (with External Secrets) | [`secret-sources.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/secret-sources.values.yaml) |
+| Create ConfigMaps, PVCs and RBAC | [`app-resources.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/app-resources.values.yaml) |
+| Route traffic with Gateway API and restrict it with NetworkPolicy | [`networking.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/networking.values.yaml) |
+| Use an Ingress controller | [`ingress.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/ingress.values.yaml) |
+| Use Istio | [`istio.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/istio.values.yaml) |
+| Have Prometheus scrape the app | [`monitoring.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/monitoring.values.yaml) |
+
+The [configuration guide](https://github.com/penpalabs/centralized-helm/blob/main/docs/configuration.md) covers each topic in more depth.
+
+## Parameters
+
+Defaults are shown as they appear in `values.yaml`. Lists that accept entries also take `enabled: false` on a single entry to skip it.
+
+> [!IMPORTANT]
+> Always set `image.repository` and `image.tag`. When they're empty, the chart falls back to `nginx:latest`.
+
+### Application and workload selection
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `app.name` | Short app name for the `app.kubernetes.io/name` annotation | `""` (uses `nameOverride`, then the release name) |
+| `app.nameOverride` | Suffix for resource names: `<release>-<nameOverride>` | `""` |
+| `app.fullnameOverride` | Exact name of every chart resource | `""` (uses the release name) |
+| `app.defaultLabels` | Extra labels added to every resource and Pod | `{}` |
+| `environment` | Environment name, used in Istio labels and the fallback Ingress host | `production` |
+| `kind.deployment` / `kind.statefulset` / `kind.daemonset` | Main controller. Enable at most one | `true` / `false` / `false` |
+| `kind.cronjob` | Same as `cronjob.enabled` | `false` |
+| `replicas` | Replica count for a Deployment or StatefulSet. Ignored when `scaling.enabled` | `1` |
+| `deployment.spec` | Native DeploymentSpec fields, such as `strategy` and `revisionHistoryLimit` | `{}` |
+| `statefulset.spec` | Native StatefulSetSpec fields, such as `volumeClaimTemplates` and `serviceName` | `{}` |
+| `statefulset.publishNotReadyAddresses` | Set on the generated headless Service | `true` |
+| `daemonset.spec` | Native DaemonSetSpec fields, such as `updateStrategy` | `{}` |
+| `update.minReadySeconds` | Older setting for Deployment `minReadySeconds`. `deployment.spec` takes precedence | `10` |
+
+`deployment`, `statefulset` and `daemonset` also accept any of the Pod keys below. A key set there overrides the top-level value for that controller only.
+
+### Pod and container
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `image.repository` | Image repository | `""` (uses `nginx`) |
+| `image.tag` | Image tag. Quote numeric-looking tags | `""` (uses `latest`) |
+| `image.digest` | `sha256:…` digest. Used in place of the tag | unset |
+| `image.pullPolicy` | `Always`, `IfNotPresent` or `Never` | `Always` |
+| `image.pullSecrets` | One Secret name or a list of names | `""` |
+| `container.command` | A string, run with `/bin/sh -c`, or an exec list | `""` |
+| `container.args` | Container args | `[]` |
+| `containerPort` | Map of port name to number. Also the default Service ports | `{http: 1337}` |
+| `podSpec` | Native PodSpec fields: `volumes`, `initContainers`, `topologySpreadConstraints` and more. `podSpec.containers` adds sidecars | `{}` |
+| `containerSpec` | Native fields for the main container: `env`, `envFrom`, `volumeMounts`, `resources`, probes, `lifecycle` and more. These win over chart defaults | `{}` |
+| `podAnnotations` | Pod annotations. Values are rendered with `tpl` | `{}` |
+| `podLabels` | Extra Pod labels | `{}` |
+| `nodeSelector` / `affinity` / `tolerations` | Pod scheduling | `{}` / `{}` / `[]` |
+| `securityContext` | PodSecurityContext. `readOnlyRootFilesystem` here moves to the container | `{}` |
+| `containerSecurityContext` | Container SecurityContext | `{}` |
+| `resource.value` | Container resources. `containerSpec.resources` overrides it | `{}` |
+| `kubeProbe.enabled` | Turns on the probes in `kubeProbe.liveness` / `readiness` / `startupProbe`. Setting probes in `containerSpec` is preferred | `false` |
+
+### ServiceAccount
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `serviceAccount.enabled` | Create a ServiceAccount and use it for the Pods | `true` |
+| `serviceAccount.name` | Account name. With `enabled: false`, the name of an existing account to use | `""` (uses the full name) |
+| `serviceAccount.annotations` | ServiceAccount annotations | `{}` |
+| `serviceAccount.roleArn` | AWS IRSA role, added as `eks.amazonaws.com/role-arn` | `""` |
+
+### Environment variables and secrets
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `extraEnv.enabled` / `extraEnv.values` | Map of literal env vars, added after `containerSpec.env` | `false` / `{}` |
+| `envFromSecret.enabled` | Import every key of the named Secrets as env vars | `false` |
+| `envFromSecret.secretNames` | Existing Secret names, or provider keys to extract when `secrets.enabled` | `[]` (uses the full name) |
+| `envFromSecret.decodingStrategy` | ExternalSecret extract decoding | `None` |
+| `envFromFile.enabled` / `envFromFile.secrets` | Mount single Secret keys as read-only files (`name`, `secretName`, `secretKey`, `mountPath`) | `false` / `[]` |
+| `secrets.enabled` | Render an ExternalSecret. Requires External Secrets Operator | `false` |
+| `secrets.apiVersion` | ExternalSecret API version | `external-secrets.io/v1` |
+| `secrets.secretStore` | `name`, `kind` and `refreshInterval` of the store | `{}` |
+| `secrets.spec` | Native ExternalSecret spec: `target`, `data`, `dataFrom` | `{}` |
+| `secrets.hooks` | Render as a Helm hook, such as `pre-install`. Read the upgrade notes first | `""` |
+
+### Application resources
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `configMaps.enabled` / `configMaps.items` | ConfigMaps (`name`, `data`, `binaryData`, `immutable`, `annotations`) | `false` / `[]` |
+| `persistentVolumeClaims.enabled` / `persistentVolumeClaims.items` | Standalone PVCs (`name`, `spec`, `annotations`, `retain`) | `false` / `[]` |
+| `rbac.enabled` | Render namespaced Roles and RoleBindings | `false` |
+| `rbac.roles` | `name` and `rules` | `[]` |
+| `rbac.roleBindings` | `name` plus `roleName` or `roleRef`. `subjects` defaults to the app ServiceAccount | `[]` |
+| `extraResources` | List of complete Kubernetes objects, rendered as-is | `[]` |
+
+### Service and networking
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `service.enabled` | Create a Service for the main controller | `true` |
+| `service.type` | Service type | `ClusterIP` |
+| `service.protocol` | Protocol for generated ports | `TCP` |
+| `service.ports` | Native port list. When empty, it mirrors `containerPort` | `[]` |
+| `service.spec` | Extra native ServiceSpec fields | `{}` |
+| `ingress.enabled` | Parent switch for Ingress and Istio | `false` |
+| `ingress.annotations` | Shared Ingress annotations | unset |
+| `ingress.standard.enabled` | Render a `networking.k8s.io/v1` Ingress | `false` |
+| `ingress.standard.className` | IngressClass | `alb` |
+| `ingress.standard.annotations` | Ingress annotations, merged over `ingress.annotations` | `{}` |
+| `ingress.standard.hosts` | `host` and `paths[]` (`path`, `pathType`, `port` given as a name or number) | sample hosts |
+| `ingress.standard.tls` | `enabled`, `secretName`, `hosts` | disabled |
+| `ingress.istio.enabled` | Render Istio resources | `false` |
+| `ingress.istio.selector` | Istio ingress gateway label value | `ingress` |
+| `ingress.istio.endpoints` | Hostnames | sample hosts |
+| `ingress.istio.gateway.enabled` / `.ports` | Istio Gateway and its servers | `false` |
+| `ingress.istio.virtualService.enabled` / `.gateway` / `.config.http` | VirtualService routes | `false` |
+| `ingress.istio.tls.*` | TLS credential and an optional cert-manager `certificate` | disabled |
+| `gatewayAPI.enabled` | Render Gateway API resources | `false` |
+| `gatewayAPI.gateways` | `name`, `annotations`, native `spec` | `[]` |
+| `gatewayAPI.httpRoutes` | `name`, plus `gatewayName` and `servicePort` or native `spec.parentRefs` and `spec.rules` | `[]` |
+| `networkPolicy.enabled` / `networkPolicy.policies` | `name` and native `spec`. `podSelector` defaults to this app's Pods | `false` / `[]` |
+
+### Scaling, availability and monitoring
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `scaling.enabled` | Create an HPA for a Deployment or StatefulSet | `false` |
+| `scaling.replicas.min` / `.max` | HPA bounds | `1` / `5` |
+| `scaling.metrics` | Native HPA metrics | `[]` |
+| `scaling.type.resource` | CPU and memory utilization targets, used when `metrics` is empty | `{memory: 50, cpu: 50}` |
+| `scaling.behavior` | Native HPA behavior | `{}` |
+| `podDisruptionBudget.enabled` | Create a PDB. Set exactly one of `minAvailable` and `maxUnavailable` | `false` |
+| `podDisruptionBudget.unhealthyPodEvictionPolicy` | Native field | unset |
+| `serviceMonitor.enabled` | Create a ServiceMonitor. Requires Prometheus Operator | `false` |
+| `serviceMonitor.namespace` / `.port` / `.path` / `.interval` | Scrape settings | `kube-prometheus-stack` / `metrics` / `/metrics` / `10s` |
+| `configReloader.enabled` | Add the Stakater Reloader `auto` annotation | `true` |
+
+### Batch workloads
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `jobs` | Standalone Jobs: `name`, native `spec`, plus any Pod key | `[]` |
+| `cronjob.enabled` | Render `cronjob.jobs` | `false` |
+| `cronjob.defaults` | Pod keys shared by all CronJobs | `{}` |
+| `cronjob.jobs` | `name` (52 characters at most), `schedule`, native `spec` and `jobSpec`, plus any Pod key | one sample entry |
+| `cronjob.persistence.enabled` / `.claimName` | Mount an existing PVC into CronJobs. Each entry lists its mounts in `volumeMount.volumes` | `false` / `uploads` |
+| `migrationJob.enabled` | Helm-hook Job, such as for database migrations | `false` |
+| `migrationJob.hooks` | Hook events | `pre-install` |
+| `migrationJob.command` | Container command for the migration | `""` |
+| `migrationJob.spec` | Native JobSpec | `{}` (`backoffLimit: 1`) |
+
+## Upgrading
+
+Read the [CHANGELOG](https://github.com/penpalabs/centralized-helm/blob/main/CHANGELOG.md) before you upgrade. Version-specific steps are in the [configuration guide](https://github.com/penpalabs/centralized-helm/blob/main/docs/configuration.md#upgrade-from-001).
+
+```sh
+helm upgrade my-app centralized/centralized-helm --version X.Y.Z -n my-app -f my-app.values.yaml
+```
+
+Pass your values files again on every upgrade. `--reuse-values` keeps the old chart defaults, so new defaults never take effect. If you rely on stored values, use `--reset-then-reuse-values` instead.
+
+**Upgrading to 1.0.0** changes default names and the replica count. See [Upgrade to 1.0.0](https://github.com/penpalabs/centralized-helm/blob/main/docs/configuration.md#upgrade-to-100) before you upgrade a 0.x release.
+
+The `chart-v0.1.0` release was published as `centralized/app`. To move a release to `centralized/centralized-helm`, upgrade with the same release name, namespace and values.
+
+## Development
 
 ```sh
 helm lint --strict .
-ruby tests/render_matrix.rb --schemas
+helm template demo . -f examples/sample.values.yaml
+ruby tests/render_matrix.rb --schemas    # Needs helm, ruby and kubeconform
 ```
 
-Publish a chart version by pushing a `chart-v<VERSION>` tag that matches `Chart.yaml`. The [Pages workflow](.github/workflows/publish-pages.yaml) builds the Helm repository from those versioned tags so older releases remain available. See the [release guide](docs/releasing.md).
+- `tests/render_matrix.rb` renders every example and hundreds of value combinations, and checks the chart's rejection rules. With `--schemas`, it also validates the output against the Kubernetes 1.35, 1.36 and 1.37 schemas.
+- `tests/upgrade_smoke.sh` runs a live upgrade test against a disposable cluster.
+- When you change a template, add or update an example and the matching parameter row above.
+
+To release, bump `version` in `Chart.yaml`, add a CHANGELOG entry, merge, then push a `chart-vX.Y.Z` tag. The [release guide](https://github.com/penpalabs/centralized-helm/blob/main/docs/releasing.md) has the details.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/penpalabs/centralized-helm/blob/main/LICENSE)

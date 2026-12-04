@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "a173f24ff58de58d29c60260b89008b5943d537d",
+  "include-component-in-tag": true,
+  "tag-separator": "-",
+  "packages": {
+    ".": {
+      "release-type": "helm",
+      "component": "chart",
+      "package-name": "centralized-helm",
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}

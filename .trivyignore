@@ -1,0 +1,3 @@
+# KSV-0125 only trusts cloud registries (ECR, GCR, ACR). Users pick their own
+# registry; the example images come from Docker Hub.
+AVD-KSV-0125

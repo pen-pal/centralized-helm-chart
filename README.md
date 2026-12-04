@@ -10,7 +10,7 @@ Most teams copy the same Deployment, Service, Ingress and HPA templates into eve
 - **One chart, many apps.** Install it once per application, with a different values file each time.
 - **Native Kubernetes fields.** `podSpec`, `containerSpec` and the `*.spec` blocks accept plain Kubernetes YAML, so you aren't limited to the fields the chart wraps.
 - **Tested.** CI lints every example and renders hundreds of value combinations against Kubernetes 1.35, 1.36 and 1.37 schemas.
-- **Signed releases.** Every published chart archive has a provenance file you can verify.
+- **Signed releases.** Published to a Helm repository with GPG provenance files and to GHCR as an OCI artifact with a cosign signature.
 
 **Contents:** [What it creates](#what-the-chart-creates) · [Prerequisites](#prerequisites) · [Install](#install) · [How values work](#how-values-work) · [Examples](#examples) · [Parameters](#parameters) · [Upgrading](#upgrading) · [Development](#development)
 
@@ -53,6 +53,15 @@ helm upgrade --install my-app centralized/centralized-helm \
 
 Add `--version X.Y.Z` to pin a chart version. Pin the version in production so an unrelated chart release can't change your app.
 
+### From GitHub Container Registry (OCI)
+
+Releases after 1.0.0 are also published as OCI artifacts. No `helm repo add` is needed:
+
+```sh
+helm upgrade --install my-app oci://ghcr.io/penpalabs/charts/centralized-helm \
+  --version X.Y.Z --namespace my-app --create-namespace -f my-app.values.yaml
+```
+
 ### Try it in 30 seconds
 
 The [quick-start values](https://github.com/penpalabs/centralized-helm/blob/main/examples/quickstart.values.yaml) deploy one nginx replica behind an internal Service:
@@ -88,6 +97,14 @@ Download the [release signing key](https://penpalabs.github.io/centralized-helm/
 curl -fLO https://penpalabs.github.io/centralized-helm/helm-signing-key.asc
 gpg --show-keys --fingerprint helm-signing-key.asc
 helm pull centralized/centralized-helm --verify --keyring ./helm-signing-key.asc
+```
+
+For the OCI chart, verify its keyless [cosign](https://docs.sigstore.dev/cosign/) signature:
+
+```sh
+cosign verify ghcr.io/penpalabs/charts/centralized-helm:X.Y.Z \
+  --certificate-identity-regexp 'https://github.com/penpalabs/centralized-helm/.github/workflows/.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 ## How values work
@@ -205,6 +222,7 @@ Each file in [`examples/`](https://github.com/penpalabs/centralized-helm/tree/ma
 | --- | --- |
 | Start with a minimal web service | [`quickstart.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/quickstart.values.yaml) |
 | Run a production-style web service with probes, HPA and a PDB | [`sample.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/sample.values.yaml) |
+| Meet the Pod Security `restricted` profile (non-root, read-only root filesystem) | [`hardened.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/hardened.values.yaml) |
 | Run a StatefulSet with per-replica storage, plus an Indexed Job | [`stateful-batch.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/stateful-batch.values.yaml) |
 | Run one Pod on every node | [`daemonset.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/daemonset.values.yaml) |
 | Run CronJobs, one-off Jobs and a migration hook | [`cron-sample.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/cron-sample.values.yaml) |
@@ -223,6 +241,7 @@ Defaults are shown as they appear in `values.yaml`. Lists that accept entries al
 
 > [!IMPORTANT]
 > Always set `image.repository` and `image.tag`. When they're empty, the chart falls back to `nginx:latest`.
+> The chart sets no security context by default. Start from [`hardened.values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/examples/hardened.values.yaml) to run as non-root with a read-only root filesystem.
 
 ### Application and workload selection
 
@@ -383,7 +402,28 @@ ruby tests/render_matrix.rb --schemas    # Needs helm, ruby and kubeconform
 - `tests/upgrade_smoke.sh` runs a live upgrade test against a disposable cluster.
 - When you change a template, add or update an example and the matching parameter row above.
 
-To release, bump `version` in `Chart.yaml`, add a CHANGELOG entry, merge, then push a `chart-vX.Y.Z` tag. The [release guide](https://github.com/penpalabs/centralized-helm/blob/main/docs/releasing.md) has the details.
+### Git hooks and security checks
+
+```sh
+brew install pre-commit gitleaks actionlint helm
+pre-commit install            # commit, commit-msg and pre-push hooks
+pre-commit run --all-files
+```
+
+The hooks run gitleaks and TruffleHog for secrets, zizmor and actionlint for workflows, shellcheck, `helm lint` and file hygiene checks. The `security` workflow runs the same scanners in CI, plus Trivy on the chart rendered with `examples/hardened.values.yaml`. Workflow actions are pinned to commit SHAs and images to digests. Run `scripts/pin-ci.sh` after you change a workflow.
+
+### Commits and releases
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles and commit messages, because they decide the next version:
+
+| Prefix | Release |
+| --- | --- |
+| `fix:` | Patch, such as 1.0.1 |
+| `feat:` | Minor, such as 1.1.0 |
+| `feat!:` or a `BREAKING CHANGE:` footer | Major, such as 2.0.0 |
+| `docs:`, `ci:`, `chore:`, `test:` | No release |
+
+Release Please keeps a release pull request open on `main` with the next version and CHANGELOG entry. Merging it tags `chart-vX.Y.Z` and publishes the chart to GitHub Pages and GHCR. See the [release guide](https://github.com/penpalabs/centralized-helm/blob/main/docs/releasing.md).
 
 ## License
 

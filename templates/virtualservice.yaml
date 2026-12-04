@@ -33,7 +33,7 @@ spec:
     {{- end }}
   http:
   {{- range $routeBlock := $vsConfig.http }}
-  - 
+  -
     {{- if $routeBlock.name }}
     name: {{ $routeBlock.name | quote }}
     {{- end }}
@@ -41,7 +41,7 @@ spec:
     {{- if $routeBlock.match }}
     match: {{ toYaml $routeBlock.match | nindent 6 }}
     {{- end }}
-    
+
     {{- if $routeBlock.route }}
     route:
     {{- range $route := $routeBlock.route }}
@@ -63,19 +63,19 @@ spec:
     {{- if $routeBlock.rewrite }}
     rewrite: {{ toYaml $routeBlock.rewrite | nindent 6 }}
     {{- end }}
-    
+
     {{- if $routeBlock.timeout }}
     timeout: {{ $routeBlock.timeout | quote }}
     {{- end }}
-    
+
     {{- if $routeBlock.retries }}
     retries: {{ toYaml $routeBlock.retries | nindent 6 }}
     {{- end }}
-    
+
     {{- if $routeBlock.fault }}
     fault: {{ toYaml $routeBlock.fault | nindent 6 }}
     {{- end }}
-    
+
     {{- if $routeBlock.mirror }}
     mirror:
       host: {{ $routeBlock.mirror.host | required "mirror.host must be set" }}

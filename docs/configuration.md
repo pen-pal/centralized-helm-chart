@@ -8,6 +8,7 @@ Each file is a standalone set of overrides for [`values.yaml`](../values.yaml). 
 | --- | --- |
 | [Quick-start Deployment](../examples/quickstart.values.yaml) | One nginx replica, an internal Service and an HTTP readiness probe |
 | [HTTP Deployment](../examples/sample.values.yaml) | Named ports, rollout strategy, resource requests and limits, probes, HPA and PDB |
+| [Hardened Deployment](../examples/hardened.values.yaml) | Pod Security `restricted` profile: non-root user, seccomp, dropped capabilities and a read-only root filesystem with a writable `/tmp` |
 | [StatefulSet and Indexed Job](../examples/stateful-batch.values.yaml) | Headless Service, per-replica claims, PVC retention and Secret injection |
 | [DaemonSet](../examples/daemonset.values.yaml) | Node placement, rolling updates and node name from the Downward API |
 | [Scheduled and standalone Jobs](../examples/cron-sample.values.yaml) | CronJob time zone and history, one-off Job, and Helm migration hook |

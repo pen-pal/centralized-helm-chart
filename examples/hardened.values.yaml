@@ -1,0 +1,39 @@
+# Web service that meets the Kubernetes "restricted" Pod Security Standard.
+# The security settings below apply to any image that runs as a non-root user.
+# The read-only root filesystem needs writable emptyDir mounts for the paths
+# the application writes to (here nginx's /tmp).
+app:
+  fullnameOverride: example-hardened
+replicas: 2
+image:
+  repository: nginxinc/nginx-unprivileged
+  tag: "1.28"
+  pullPolicy: IfNotPresent
+containerPort:
+  http: 8080
+service:
+  ports:
+    - {name: http, port: 80, targetPort: http}
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 101
+  runAsGroup: 101
+  seccompProfile: {type: RuntimeDefault}
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: [ALL]}
+
+podSpec:
+  automountServiceAccountToken: false
+  volumes:
+    - {name: tmp, emptyDir: {}}
+containerSpec:
+  volumeMounts:
+    - {name: tmp, mountPath: /tmp}
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 128Mi}
+  readinessProbe:
+    httpGet: {path: /, port: http}

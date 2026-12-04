@@ -33,3 +33,9 @@ test*
 docs/
 scripts/
 site/
+.gitleaks.toml
+.pre-commit-config.yaml
+.trivyignore
+.release-please-manifest.json
+release-please-config.json
+CHANGELOG.md

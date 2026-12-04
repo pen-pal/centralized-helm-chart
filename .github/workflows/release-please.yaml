@@ -1,0 +1,118 @@
+# Release automation.
+#
+# On every push to main, Release Please keeps one "chore: release chart X.Y.Z"
+# pull request up to date: it computes the next version from the Conventional
+# Commit titles merged since the last release, writes the CHANGELOG section and
+# bumps Chart.yaml (see release-please-config.json).
+#
+# Merging that pull request is the whole release:
+#   1. Release Please tags the merge commit chart-vX.Y.Z and publishes the
+#      GitHub release (notes = the new CHANGELOG section).
+#   2. This workflow then publishes the signed chart to GitHub Pages and GHCR,
+#      and appends contributor credits to the release notes.
+#
+# Tags and releases created with the default GITHUB_TOKEN do not trigger
+# other workflows, so the publish workflows are called directly from here
+# (workflow_call) instead of listening for tag pushes.
+#
+# Release PRs are opened as the release GitHub App when it is configured
+# (see docs/releasing.md), so CI and required checks run on them like any
+# other PR. Without it, GITHUB_TOKEN is used and the release PR gets no CI.
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      # Release Please acts as the release GitHub App when it is configured
+      # (vars.RELEASE_APP_CLIENT_ID + secrets.RELEASE_APP_PRIVATE_KEY): GitHub
+      # doesn't run workflows on PRs opened with GITHUB_TOKEN, so without the
+      # App the release PR gets no CI and can't satisfy required checks.
+      - id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - id: rp
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+
+  pages:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    uses: ./.github/workflows/publish-pages.yaml # zizmor: ignore[self-repository] (actionlint lacks $/ support)
+    secrets:
+      HELM_SIGNING_PRIVATE_KEY: ${{ secrets.HELM_SIGNING_PRIVATE_KEY }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+  oci:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    uses: ./.github/workflows/publish-oci.yaml # zizmor: ignore[self-repository] (actionlint lacks $/ support)
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless cosign signature of the chart
+
+  # Credit the people behind the release: append the contributors (from
+  # GitHub's generated notes for the same tag range) to the release body.
+  contributors:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - name: Append contributors to the release notes
+        run: |
+          set -euo pipefail
+          prev=$(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --limit 20 --json tagName \
+                   --jq "[.[].tagName | select(. != \"$TAG\")][0] // empty")
+          args=(-f "tag_name=$TAG")
+          [ -n "$prev" ] && args+=(-f "previous_tag_name=$prev")
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" --jq .body > generated.md
+          users=$(grep -oE 'by @[A-Za-z0-9-]+' generated.md | sed 's/^by //' | sort -u | paste -sd ' ' - || true)
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          if grep -q '^### Contributors' notes.md; then
+            echo "contributors already present"; exit 0
+          fi
+          {
+            echo
+            echo "### Contributors"
+            echo
+            if [ -n "$users" ]; then
+              echo "Thanks to ${users// /, } for this release."
+            fi
+            sed -n '/^## New Contributors/,$p' generated.md
+            grep -q '^## New Contributors' generated.md || grep -E '^\*\*Full Changelog\*\*' generated.md || true
+          } >> notes.md
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md

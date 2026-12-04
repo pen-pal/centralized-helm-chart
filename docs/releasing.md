@@ -1,14 +1,33 @@
 # Publish a Helm chart release
 
-GitHub Pages serves `index.yaml` and versioned chart archives. The chart's install name is `centralized-helm` and its source lives at the root of the repository.
+Releases are automated with [Release Please](https://github.com/googleapis/release-please). The chart's install name is `centralized-helm` and its source lives at the root of the repository.
 
-1. Update the chart version in `Chart.yaml`, move the `Unreleased` entries in `CHANGELOG.md` under that version, and run the chart validation checks.
-2. Merge the release commit to the default branch. Tag that commit as `chart-v<VERSION>`. For version `0.2.0`, use `chart-v0.2.0`.
-3. Push the tag. The Publish Helm repository workflow packages every chart release tag and publishes the complete index to GitHub Pages. Keep published tags in place so users can pin earlier versions.
-4. Verify with `helm repo update centralized` and `helm search repo centralized/centralized-helm --versions`.
+## How a release happens
 
-The `chart-v0.1.0` tag remains available as `centralized/app`. To upgrade an existing release to the renamed chart, use the same release name, namespace, and values with `centralized/centralized-helm`.
+1. Merge pull requests to `main` with [Conventional Commit](https://www.conventionalcommits.org/) titles. `fix:` makes a patch release, `feat:` a minor release, and `feat!:` or a `BREAKING CHANGE:` footer a major release. `docs:`, `ci:`, `chore:` and `test:` don't release anything.
+2. The [release-please workflow](../.github/workflows/release-please.yaml) keeps one `chore: release chart X.Y.Z` pull request open. It bumps `version` in `Chart.yaml`, updates `.release-please-manifest.json` and writes the `CHANGELOG.md` section.
+3. Review that pull request. For a breaking release, add upgrade notes to `docs/configuration.md` in the same pull request.
+4. Merge it. Release Please tags the merge commit `chart-vX.Y.Z` and creates the GitHub release. The workflow then:
+   - signs every tagged chart with `HELM_SIGNING_PRIVATE_KEY`, verifies it against [the release public key](../site/helm-signing-key.asc), and publishes the Helm repository to GitHub Pages
+   - pushes the chart to `oci://ghcr.io/penpalabs/charts/centralized-helm` and signs it with keyless cosign
+   - appends contributor credits to the release notes
+5. Verify with `helm repo update centralized` and `helm search repo centralized/centralized-helm --versions`.
 
-The Pages workflow signs every tagged chart using the repository secret `HELM_SIGNING_PRIVATE_KEY`. It verifies each archive against [the release public key](../site/helm-signing-key.asc) before publishing. The published `.tgz.prov` files sit alongside their chart archives.
+Keep published tags in place so users can pin earlier versions. The Pages build packages every `chart-v*` tag.
 
-For initial setup, set the Pages publishing source to **GitHub Actions**. The deployment environment must allow release tag runs as well as manual runs on the default branch. The publish workflow always builds site assets from the default branch and packages chart archives from the tagged source.
+## One-time setup
+
+- **Pages:** set the Pages publishing source to **GitHub Actions**. The `github-pages` environment must allow deployments from `main`.
+- **Signing key:** store the GPG private key as the repository secret `HELM_SIGNING_PRIVATE_KEY`.
+- **Release Please permissions:** enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**.
+- **Release App (recommended):** GitHub doesn't run CI on pull requests opened with `GITHUB_TOKEN`. To get checks on the release PR, create a GitHub App with contents, pull requests and issues write access, install it on the repository, and set the variable `RELEASE_APP_CLIENT_ID` and the secret `RELEASE_APP_PRIVATE_KEY`.
+- **GHCR package:** after the first OCI push, open the `charts/centralized-helm` package settings and set its visibility to **Public**.
+
+## Manual runs
+
+- Rebuild the Pages repository: run **Publish Helm repository** from the Actions tab.
+- Publish an existing tag to GHCR, such as a release made before OCI publishing existed: run **Publish OCI chart** with the tag, for example `chart-v1.0.0`.
+
+## History
+
+The `chart-v0.1.0` tag remains available as `centralized/app`. To upgrade an existing release to the renamed chart, use the same release name, namespace and values with `centralized/centralized-helm`.

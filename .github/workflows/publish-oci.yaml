@@ -1,0 +1,86 @@
+# Publish the chart as an OCI artifact to GitHub Container Registry, with a
+# keyless cosign signature. Runs for each release (called by release-please)
+# or manually for an existing chart-v<version> tag.
+#
+#   Install:  helm install my-app oci://ghcr.io/penpalabs/charts/centralized-helm --version <version>
+#   Verify:   cosign verify ghcr.io/penpalabs/charts/centralized-helm:<version> \
+#               --certificate-identity-regexp 'https://github.com/penpalabs/centralized-helm/.github/workflows/.*' \
+#               --certificate-oidc-issuer https://token.actions.githubusercontent.com
+name: Publish OCI chart
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Chart release tag (e.g. chart-v1.0.1)"
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing chart release tag to publish (e.g. chart-v1.0.0)"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write # push the OCI chart to ghcr.io
+      id-token: write # keyless cosign signature (Sigstore, GitHub OIDC identity)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag }}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.2
+      - name: Check tag matches Chart.yaml
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=$(helm show chart . | sed -n 's/^version: //p')
+          [ "chart-v$version" = "$TAG" ] || { echo "::error::$TAG does not match Chart.yaml version $version"; exit 1; }
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+      - name: Package
+        id: pkg
+        run: |
+          helm package . --destination dist
+          echo "tgz=$(ls dist/*.tgz)" >> "$GITHUB_OUTPUT"
+      - name: Push to GHCR (OCI)
+        id: push
+        env:
+          TGZ: ${{ steps.pkg.outputs.tgz }}
+        run: |
+          out=$(helm push "$TGZ" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts" 2>&1)
+          echo "$out"
+          digest=$(sed -n 's/^Digest: //p' <<<"$out")
+          [ -n "$digest" ] || { echo "no digest in helm push output"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign chart
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          cosign login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          cosign sign --yes "ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/centralized-helm@${DIGEST}"
+      - name: Summary
+        run: |
+          ver=$(helm show chart . | awk '/^version:/{print $2}')
+          {
+            echo "### Helm chart published"
+            echo ""
+            echo '```'
+            echo "helm install my-app oci://ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/centralized-helm --version ${ver}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -22,7 +22,7 @@ spec:
       {{- range $.Values.ingress.istio.endpoints }}
       - {{ . | quote }}
       {{- end }}
-      
+
       {{- if and $.Values.ingress.istio.tls.enabled $config.isTlsRedirect }}
       # Corrected to use httpsRedirect
       tls:

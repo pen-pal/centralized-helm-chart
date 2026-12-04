@@ -3,3 +3,9 @@
 # never allowlist a whole directory for all rules.
 [extend]
 useDefault = true
+
+[[allowlists]]
+description = "Public GPG fingerprint of the chart signing key, not a secret"
+targetRules = ["generic-api-key"]
+paths = ['''^\.github/workflows/publish-pages\.yaml$''']
+regexes = ['''^C9FAB3405D477EFE041282ADE9BC178CC69C17E6$''']

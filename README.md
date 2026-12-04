@@ -39,6 +39,17 @@ helm upgrade --install demo centralized/centralized-helm \
   -f quickstart.values.yaml --wait
 ```
 
+### Verify the chart signature
+
+With Helm 4.3 or later, download the [release signing key](https://penpalabs.github.io/centralized-helm/helm-signing-key.asc) and check that its fingerprint matches `1D04D75FFEDE6880798C8FEA9B9A306872EBF9B4` before using it.
+
+```sh
+curl -fLO https://penpalabs.github.io/centralized-helm/helm-signing-key.asc
+gpg --show-keys --fingerprint helm-signing-key.asc
+helm pull centralized/centralized-helm --version 0.2.0 \
+  --verify --keyring ./helm-signing-key.asc
+```
+
 ## Configure a release
 
 Keep one small values file per application or environment. Helm merges maps and replaces lists when you pass multiple `-f` files. See the [configuration guide](docs/configuration.md) for the workload-specific override order.

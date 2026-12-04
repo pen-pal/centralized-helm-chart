@@ -2,6 +2,11 @@ name: Publish Helm repository
 
 on:
   push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-pages.yaml'
+      - 'scripts/build-chart-repository.sh'
+      - 'site/helm-signing-key.asc'
     tags: ['chart-v*']
   workflow_dispatch:
 
@@ -38,7 +43,18 @@ jobs:
       - name: Build chart repository
         env:
           REPOSITORY_URL: ${{ steps.pages.outputs.base_url }}
-        run: bash scripts/build-chart-repository.sh "$RUNNER_TEMP/helm-repository" "$REPOSITORY_URL"
+          HELM_SIGNING_PRIVATE_KEY: ${{ secrets.HELM_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$HELM_SIGNING_PRIVATE_KEY" ]]; then
+            echo "::error::HELM_SIGNING_PRIVATE_KEY is required to publish the chart"
+            exit 1
+          fi
+          umask 077
+          keyring=$(mktemp "$RUNNER_TEMP/helm-signing.XXXXXX")
+          trap 'rm -f "$keyring"' EXIT
+          printf '%s\n' "$HELM_SIGNING_PRIVATE_KEY" > "$keyring"
+          unset HELM_SIGNING_PRIVATE_KEY
+          HELM_SIGNING_KEYRING="$keyring" bash scripts/build-chart-repository.sh "$RUNNER_TEMP/helm-repository" "$REPOSITORY_URL"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/helm-repository

@@ -15,6 +15,10 @@ cd "$chart_root"
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
+signing_args=()
+if [[ -n "${HELM_SIGNING_KEYRING:-}" ]]; then
+  signing_args=(--sign --key "Centralized Helm Release Signing" --keyring "$HELM_SIGNING_KEYRING")
+fi
 tags=$(git tag --list 'chart-v*' --sort=version:refname)
 
 if [[ -z "$tags" ]]; then
@@ -32,10 +36,17 @@ while IFS= read -r tag; do
     exit 1
   fi
   helm lint --strict "$scratch/$tag"
-  helm package "$scratch/$tag" --destination "$output"
+  helm package "$scratch/$tag" --destination "$output" ${signing_args[@]+"${signing_args[@]}"}
 done <<< "$tags"
+
+if [[ -n "${HELM_SIGNING_KEYRING:-}" ]]; then
+  for archive in "$output"/*.tgz; do
+    helm verify "$archive" --keyring "$chart_root/site/helm-signing-key.asc"
+  done
+fi
 
 helm repo index "$output" --url "$repository_url"
 sed "s|__REPOSITORY_URL__|$repository_url|g" site/index.html > "$output/index.html"
+cp site/helm-signing-key.asc "$output/helm-signing-key.asc"
 cp values.yaml "$output/values.yaml"
 cp -R examples "$output/examples"

@@ -9,4 +9,6 @@ GitHub Pages serves `index.yaml` and versioned chart archives. The chart's insta
 
 The `chart-v0.1.0` tag remains available as `centralized/app`. To upgrade an existing release to the renamed chart, use the same release name, namespace, and values with `centralized/centralized-helm`.
 
+The Pages workflow signs every tagged chart using the repository secret `HELM_SIGNING_PRIVATE_KEY`. It verifies each archive against [the release public key](../site/helm-signing-key.asc) before publishing. The published `.tgz.prov` files sit alongside their chart archives.
+
 For initial setup, set the Pages publishing source to **GitHub Actions**. The deployment environment must allow release tag runs as well as manual runs on the default branch. The publish workflow always builds site assets from the default branch and packages chart archives from the tagged source.

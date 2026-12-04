@@ -63,7 +63,7 @@ jobs:
     if: needs.release-please.outputs.release_created == 'true'
     uses: ./.github/workflows/publish-pages.yaml # zizmor: ignore[self-repository] (actionlint lacks $/ support)
     secrets:
-      HELM_SIGNING_PRIVATE_KEY: ${{ secrets.HELM_SIGNING_PRIVATE_KEY }}
+      HELM_SIGNING_KEY: ${{ secrets.HELM_SIGNING_KEY }}
     permissions:
       contents: read
       pages: write

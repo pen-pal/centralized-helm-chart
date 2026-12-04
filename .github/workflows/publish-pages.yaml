@@ -11,7 +11,7 @@ on:
   # with GITHUB_TOKEN do not trigger tag-push workflows.
   workflow_call:
     secrets:
-      HELM_SIGNING_PRIVATE_KEY:
+      HELM_SIGNING_KEY:
         required: true
   workflow_dispatch:
 
@@ -49,18 +49,37 @@ jobs:
       - name: Build chart repository
         env:
           REPOSITORY_URL: ${{ steps.pages.outputs.base_url }}
-          HELM_SIGNING_PRIVATE_KEY: ${{ secrets.HELM_SIGNING_PRIVATE_KEY }}
+          HELM_SIGNING_KEY: ${{ secrets.HELM_SIGNING_KEY }}
+          # Fingerprint of the release key. Change it together with the
+          # HELM_SIGNING_KEY secret and site/helm-signing-key.asc.
+          HELM_SIGNING_KEY_FINGERPRINT: C9FAB3405D477EFE041282ADE9BC178CC69C17E6
         run: |
-          if [[ -z "$HELM_SIGNING_PRIVATE_KEY" ]]; then
-            echo "::error::HELM_SIGNING_PRIVATE_KEY is required to publish the chart"
+          if [[ -z "$HELM_SIGNING_KEY" ]]; then
+            echo "::error::HELM_SIGNING_KEY is required to publish the chart"
             exit 1
           fi
           umask 077
-          keyring=$(mktemp "$RUNNER_TEMP/helm-signing.XXXXXX")
-          trap 'rm -f "$keyring"' EXIT
-          printf '%s\n' "$HELM_SIGNING_PRIVATE_KEY" > "$keyring"
-          unset HELM_SIGNING_PRIVATE_KEY
-          HELM_SIGNING_KEYRING="$keyring" bash scripts/build-chart-repository.sh "$RUNNER_TEMP/helm-repository" "$REPOSITORY_URL"
+          GNUPGHOME=$(mktemp -d "$RUNNER_TEMP/gnupg.XXXXXX")
+          export GNUPGHOME
+          trap 'gpgconf --kill gpg-agent; rm -rf "$GNUPGHOME"' EXIT
+          gpg --batch --quiet --import <<<"$HELM_SIGNING_KEY"
+          unset HELM_SIGNING_KEY
+          fpr=$HELM_SIGNING_KEY_FINGERPRINT
+          if ! gpg --batch --list-secret-keys "$fpr" >/dev/null 2>&1; then
+            echo "::error::HELM_SIGNING_KEY does not contain the secret key $fpr"
+            exit 1
+          fi
+          published=$(gpg --batch --show-keys --with-colons site/helm-signing-key.asc | awk -F: '$1=="fpr"{print $10; exit}')
+          if [[ "$published" != "$fpr" ]]; then
+            echo "::error::site/helm-signing-key.asc is $published, expected $fpr"
+            exit 1
+          fi
+          # Helm reads a binary keyring and selects the key by its user ID.
+          keyring="$GNUPGHOME/release-key.gpg"
+          gpg --batch --export-secret-keys "$fpr" > "$keyring"
+          name=$(gpg --batch --with-colons --list-keys "$fpr" | awk -F: '$1=="uid"{print $10; exit}')
+          HELM_SIGNING_KEYRING="$keyring" HELM_SIGNING_KEY_NAME="$name" \
+            bash scripts/build-chart-repository.sh "$RUNNER_TEMP/helm-repository" "$REPOSITORY_URL"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/helm-repository

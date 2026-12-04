@@ -26,16 +26,17 @@ Open [localhost:8080](http://localhost:8080) while the port forward is running. 
 
 ### Install from GitHub Pages
 
-Once version `0.2.0` is published, use `centralized/centralized-helm` as the chart reference. The repository index lists published versions.
+Install the published chart as `centralized/centralized-helm`. Download the quick-start values directly from GitHub Pages to run this example without a checkout.
 
 ```sh
 helm repo add centralized https://penpalabs.github.io/centralized-helm/
 helm repo update centralized
 helm search repo centralized/centralized-helm --versions
+curl -fLO https://penpalabs.github.io/centralized-helm/examples/quickstart.values.yaml
 
 helm upgrade --install demo centralized/centralized-helm \
   --version 0.2.0 --namespace demo --create-namespace \
-  -f examples/quickstart.values.yaml --wait
+  -f quickstart.values.yaml --wait
 ```
 
 ## Configure a release

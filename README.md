@@ -1,42 +1,64 @@
-# Centralized Helm
+<p align="center">
+  <img src="https://raw.githubusercontent.com/penpalabs/centralized-helm/main/site/icon.svg" width="112" alt="Centralized Helm logo">
+</p>
 
-[![Chart validation](https://github.com/penpalabs/centralized-helm/actions/workflows/chart-validation.yaml/badge.svg)](https://github.com/penpalabs/centralized-helm/actions/workflows/chart-validation.yaml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/penpalabs/centralized-helm/blob/main/LICENSE)
+<h1 align="center">Centralized Helm</h1>
 
-One reusable Helm chart for running your own applications on Kubernetes.
+<p align="center">
+  <strong>One reusable Helm chart for running your own applications on Kubernetes.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/penpalabs/centralized-helm/actions/workflows/chart-validation.yaml"><img src="https://github.com/penpalabs/centralized-helm/actions/workflows/chart-validation.yaml/badge.svg" alt="Chart validation"></a>
+  <a href="https://github.com/penpalabs/centralized-helm/actions/workflows/security.yaml"><img src="https://github.com/penpalabs/centralized-helm/actions/workflows/security.yaml/badge.svg" alt="Security"></a>
+  <a href="https://penpalabs.github.io/centralized-helm/"><img src="https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fpenpalabs.github.io%2Fcentralized-helm%2Findex.yaml&amp;query=%24.entries%5B%27centralized-helm%27%5D%5B0%5D.version&amp;label=chart&amp;logo=helm&amp;color=0F1689" alt="Latest chart version"></a>
+  <img src="https://img.shields.io/badge/kubernetes-1.35%2B-326CE5?logo=kubernetes&amp;logoColor=white" alt="Kubernetes 1.35+">
+  <img src="https://img.shields.io/badge/helm-4-0F1689?logo=helm&amp;logoColor=white" alt="Helm 4">
+  <a href="https://www.conventionalcommits.org/"><img src="https://img.shields.io/badge/conventional%20commits-1.0.0-FE5196?logo=conventionalcommits&amp;logoColor=white" alt="Conventional Commits"></a>
+  <a href="https://github.com/penpalabs/centralized-helm/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="#-install">🚀 Install</a> ·
+  <a href="#-how-values-work">🔧 Values</a> ·
+  <a href="#-examples">📚 Examples</a> ·
+  <a href="#-parameters">📋 Parameters</a> ·
+  <a href="#-upgrading">🆙 Upgrading</a> ·
+  <a href="https://penpalabs.github.io/centralized-helm/">🌐 Helm repository</a>
+</p>
+
+---
 
 Most teams copy the same Deployment, Service, Ingress and HPA templates into every repository. This chart puts them in one place instead. Each application keeps only a small values file that describes its image, ports and the features it needs. You turn on features such as an Ingress, an autoscaler or a CronJob in that file. You don't write any templates.
 
-- **One chart, many apps.** Install it once per application, with a different values file each time.
-- **Native Kubernetes fields.** `podSpec`, `containerSpec` and the `*.spec` blocks accept plain Kubernetes YAML, so you aren't limited to the fields the chart wraps.
-- **Tested.** CI lints every example and renders hundreds of value combinations against Kubernetes 1.35, 1.36 and 1.37 schemas.
-- **Signed releases.** Published to a Helm repository with GPG provenance files and to GHCR as an OCI artifact with a cosign signature.
+- 🎯 **One chart, many apps.** Install it once per application, with a different values file each time.
+- 🧱 **Native Kubernetes fields.** `podSpec`, `containerSpec` and the `*.spec` blocks accept plain Kubernetes YAML, so you aren't limited to the fields the chart wraps.
+- 🧪 **Tested.** CI lints every example and renders hundreds of value combinations against Kubernetes 1.35, 1.36 and 1.37 schemas.
+- 🔐 **Signed and scanned.** Published to a Helm repository with GPG provenance files and to GHCR as an OCI artifact with a cosign signature. Every change is scanned for secrets and misconfigurations.
 
-**Contents:** [What it creates](#what-the-chart-creates) · [Prerequisites](#prerequisites) · [Install](#install) · [How values work](#how-values-work) · [Examples](#examples) · [Parameters](#parameters) · [Upgrading](#upgrading) · [Development](#development)
-
-## What the chart creates
+## 🧩 What the chart creates
 
 Pick at most one long-running workload. Batch workloads can run next to it or on their own.
 
-| Area | Resources |
-| --- | --- |
-| Workloads | Deployment, StatefulSet or DaemonSet, plus CronJobs, Jobs and a Helm-hook migration Job |
-| Networking | Service, headless Service, Ingress, Gateway API Gateway and HTTPRoute, Istio Gateway and VirtualService, NetworkPolicy |
-| Configuration | ConfigMaps, ExternalSecret (External Secrets Operator), env vars, Secret and ConfigMap mounts |
-| Operations | HorizontalPodAutoscaler, PodDisruptionBudget, ServiceMonitor (Prometheus Operator), Stakater Reloader annotation |
-| Access and storage | ServiceAccount (with optional AWS IRSA role), Roles, RoleBindings, PersistentVolumeClaims |
-| Anything else | `extraResources` takes complete Kubernetes objects |
+| | Area | Resources |
+| --- | --- | --- |
+| 🏗️ | Workloads | Deployment, StatefulSet or DaemonSet, plus CronJobs, Jobs and a Helm-hook migration Job |
+| 🌐 | Networking | Service, headless Service, Ingress, Gateway API Gateway and HTTPRoute, Istio Gateway and VirtualService, NetworkPolicy |
+| 🔑 | Configuration | ConfigMaps, ExternalSecret (External Secrets Operator), env vars, Secret and ConfigMap mounts |
+| 📈 | Operations | HorizontalPodAutoscaler, PodDisruptionBudget, ServiceMonitor (Prometheus Operator), Stakater Reloader annotation |
+| 🛡️ | Access and storage | ServiceAccount (with optional AWS IRSA role), Roles, RoleBindings, PersistentVolumeClaims |
+| ➕ | Anything else | `extraResources` takes complete Kubernetes objects |
 
 Integrations that rely on CRDs, such as ExternalSecret, ServiceMonitor, Gateway API, Istio and cert-manager, are off by default. Enable one only after its operator and CRDs are installed in the cluster.
 
-## Prerequisites
+## ✅ Prerequisites
 
 - Kubernetes 1.35 or later. CI tests 1.35, 1.36 and 1.37.
 - Helm 4. CI uses Helm 4.3.2, which you also need for `--verify`. Helm 3 is not tested.
 
-## Install
+## 🚀 Install
 
-### From the Helm repository
+### 📦 From the Helm repository
 
 ```sh
 helm repo add centralized https://penpalabs.github.io/centralized-helm/
@@ -53,7 +75,7 @@ helm upgrade --install my-app centralized/centralized-helm \
 
 Add `--version X.Y.Z` to pin a chart version. Pin the version in production so an unrelated chart release can't change your app.
 
-### From GitHub Container Registry (OCI)
+### 🐳 From GitHub Container Registry (OCI)
 
 Releases after 1.0.0 are also published as OCI artifacts. No `helm repo add` is needed:
 
@@ -62,7 +84,7 @@ helm upgrade --install my-app oci://ghcr.io/penpalabs/charts/centralized-helm \
   --version X.Y.Z --namespace my-app --create-namespace -f my-app.values.yaml
 ```
 
-### Try it in 30 seconds
+### ⚡ Try it in 30 seconds
 
 The [quick-start values](https://github.com/penpalabs/centralized-helm/blob/main/examples/quickstart.values.yaml) deploy one nginx replica behind an internal Service:
 
@@ -73,7 +95,7 @@ helm upgrade --install demo centralized/centralized-helm \
 kubectl -n demo port-forward svc/demo 8080:80   # open http://localhost:8080
 ```
 
-### From source
+### 💻 From source
 
 ```sh
 git clone https://github.com/penpalabs/centralized-helm.git
@@ -81,7 +103,7 @@ cd centralized-helm
 helm upgrade --install demo . --namespace demo --create-namespace -f examples/quickstart.values.yaml
 ```
 
-### Uninstall
+### 🧹 Uninstall
 
 ```sh
 helm uninstall my-app --namespace my-app
@@ -89,7 +111,7 @@ helm uninstall my-app --namespace my-app
 
 Helm leaves PersistentVolumeClaims marked `retain: true` in place, as well as claims created by StatefulSet `volumeClaimTemplates`. Delete them yourself if you no longer need the data.
 
-### Verify the chart signature
+### 🔏 Verify the chart signature
 
 Download the [release signing key](https://penpalabs.github.io/centralized-helm/helm-signing-key.asc). Check that its fingerprint is `1D04D75FFEDE6880798C8FEA9B9A306872EBF9B4`, then verify the chart:
 
@@ -107,11 +129,11 @@ cosign verify ghcr.io/penpalabs/charts/centralized-helm:X.Y.Z \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-## How values work
+## 🔧 How values work
 
 The chart's defaults live in [`values.yaml`](https://github.com/penpalabs/centralized-helm/blob/main/values.yaml). Don't edit that file. Write your own file that holds only the settings you change, and pass it to Helm.
 
-### A minimal values file for your app
+### 📝 A minimal values file for your app
 
 ```yaml
 # my-app.values.yaml
@@ -142,7 +164,7 @@ containerSpec:                    # Any native container field
 helm upgrade --install my-app centralized/centralized-helm -n my-app -f my-app.values.yaml
 ```
 
-### Ways to pass values
+### 🔀 Ways to pass values
 
 | Method | Example | Use it for |
 | --- | --- | --- |
@@ -158,7 +180,7 @@ helm upgrade --install my-app centralized/centralized-helm -n my-app -f my-app.v
 
 **Validation:** [`values.schema.json`](https://github.com/penpalabs/centralized-helm/blob/main/values.schema.json) checks the chart's own keys, such as types, toggles and list shapes. Helm rejects an invalid file before rendering. Native Kubernetes blocks are not checked by the schema. Kubernetes validates them when you apply.
 
-### Layering files across environments
+### 🗂️ Layering files across environments
 
 The usual pattern for a team that runs many apps from this chart:
 
@@ -176,7 +198,7 @@ helm upgrade --install api centralized/centralized-helm --version X.Y.Z \
   -n api -f deploy/base.values.yaml -f deploy/api/values.yaml -f deploy/api/values.prod.yaml
 ```
 
-### How workloads inherit settings
+### 🧬 How workloads inherit settings
 
 Top-level Pod settings apply to every workload the chart renders: the main controller, Jobs, CronJobs and the migration Job. Settings like these:
 
@@ -205,7 +227,7 @@ cronjob:
 
 Each controller's `spec` field (`deployment.spec`, `jobs[i].spec` and so on) is the native Kubernetes spec. The chart always sets `selector` and `template` itself. Use `podSpec` and `containerSpec` to change the Pod.
 
-### Inspect what you deployed
+### 🔍 Inspect what you deployed
 
 ```sh
 helm show values centralized/centralized-helm      # Chart defaults
@@ -214,7 +236,7 @@ helm get values my-app -n my-app                   # Values you supplied for a l
 helm get manifest my-app -n my-app                 # What Helm applied
 ```
 
-## Examples
+## 📚 Examples
 
 Each file in [`examples/`](https://github.com/penpalabs/centralized-helm/tree/main/examples) is a complete, standalone values file that CI tests. Copy the closest one and edit it. The examples are also published at `https://penpalabs.github.io/centralized-helm/examples/<file>` and included in the chart package (`helm pull --untar`).
 
@@ -235,7 +257,7 @@ Each file in [`examples/`](https://github.com/penpalabs/centralized-helm/tree/ma
 
 The [configuration guide](https://github.com/penpalabs/centralized-helm/blob/main/docs/configuration.md) covers each topic in more depth.
 
-## Parameters
+## 📋 Parameters
 
 Defaults are shown as they appear in `values.yaml`. Lists that accept entries also take `enabled: false` on a single entry to skip it.
 
@@ -376,7 +398,7 @@ Defaults are shown as they appear in `values.yaml`. Lists that accept entries al
 | `migrationJob.command` | Container command for the migration | `""` |
 | `migrationJob.spec` | Native JobSpec | `{}` (`backoffLimit: 1`) |
 
-## Upgrading
+## 🆙 Upgrading
 
 Read the [CHANGELOG](https://github.com/penpalabs/centralized-helm/blob/main/CHANGELOG.md) before you upgrade. Version-specific steps are in the [configuration guide](https://github.com/penpalabs/centralized-helm/blob/main/docs/configuration.md#upgrade-from-001).
 
@@ -390,7 +412,7 @@ Pass your values files again on every upgrade. `--reuse-values` keeps the old ch
 
 The `chart-v0.1.0` release was published as `centralized/app`. To move a release to `centralized/centralized-helm`, upgrade with the same release name, namespace and values.
 
-## Development
+## 🛠️ Development
 
 ```sh
 helm lint --strict .
@@ -402,7 +424,7 @@ ruby tests/render_matrix.rb --schemas    # Needs helm, ruby and kubeconform
 - `tests/upgrade_smoke.sh` runs a live upgrade test against a disposable cluster.
 - When you change a template, add or update an example and the matching parameter row above.
 
-### Git hooks and security checks
+### 🔒 Git hooks and security checks
 
 ```sh
 brew install pre-commit gitleaks actionlint helm
@@ -412,7 +434,7 @@ pre-commit run --all-files
 
 The hooks run gitleaks and TruffleHog for secrets, zizmor and actionlint for workflows, shellcheck, `helm lint` and file hygiene checks. The `security` workflow runs the same scanners in CI, plus Trivy on the chart rendered with `examples/hardened.values.yaml`. Workflow actions are pinned to commit SHAs and images to digests. Run `scripts/pin-ci.sh` after you change a workflow.
 
-### Commits and releases
+### 🏷️ Commits and releases
 
 Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles and commit messages, because they decide the next version:
 
@@ -425,6 +447,6 @@ Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles a
 
 Release Please keeps a release pull request open on `main` with the next version and CHANGELOG entry. Merging it tags `chart-vX.Y.Z` and publishes the chart to GitHub Pages and GHCR. See the [release guide](https://github.com/penpalabs/centralized-helm/blob/main/docs/releasing.md).
 
-## License
+## 📄 License
 
 [MIT](https://github.com/penpalabs/centralized-helm/blob/main/LICENSE)

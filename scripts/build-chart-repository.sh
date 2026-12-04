@@ -48,5 +48,6 @@ fi
 helm repo index "$output" --url "$repository_url"
 sed "s|__REPOSITORY_URL__|$repository_url|g" site/index.html > "$output/index.html"
 cp site/helm-signing-key.asc "$output/helm-signing-key.asc"
+cp site/icon.svg "$output/icon.svg"
 cp values.yaml "$output/values.yaml"
 cp -R examples "$output/examples"

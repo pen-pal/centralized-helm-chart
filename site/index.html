@@ -45,7 +45,7 @@
 <main>
   <section id="quick-start">
     <h2>Quick start</h2>
-    <p>Deploy one nginx replica with an internal HTTP Service and a readiness probe. You’ll need Helm, kubectl, and a Kubernetes cluster. The <a href="index.yaml">repository index</a> lists published versions. The renamed chart starts at <code>0.2.0</code>.</p>
+    <p>Deploy one nginx replica with an internal HTTP Service and a readiness probe. You’ll need Helm, kubectl, and a Kubernetes cluster. The <a href="index.yaml">repository index</a> lists published versions. The renamed chart starts at <code>0.2.0</code>. Read the upgrade notes before moving a 0.x release to <code>1.0.0</code>.</p>
     <div class="grid">
       <div>
         <h3>Download and install</h3>
@@ -54,7 +54,7 @@ helm repo update centralized
 curl -fLO __REPOSITORY_URL__/examples/quickstart.values.yaml
 
 helm upgrade --install demo centralized/centralized-helm \
-  --version 0.2.0 --namespace demo --create-namespace \
+  --version 1.0.0 --namespace demo --create-namespace \
   -f quickstart.values.yaml --wait
 
 kubectl -n demo port-forward svc/demo 8080:80</code></pre>
@@ -88,8 +88,8 @@ containerSpec:
     <h2>Values reference</h2>
     <p>Start with a small override file. Helm merges maps and replaces lists when you layer values files with <code>-f</code>. Review the <a href="values.yaml">commented defaults</a> and the <a href="https://github.com/penpalabs/centralized-helm/blob/HEAD/docs/configuration.md">configuration guide</a> for field details and workload-specific precedence.</p>
     <dl>
-      <div><dt><code>app.fullnameOverride</code></dt><dd>Sets the generated resource name. Use a distinct value for each release in a namespace, or set it to an empty string to derive the name from the release.</dd></div>
-      <div><dt><code>kind</code> and <code>replicas</code></dt><dd>Deployment is enabled by default. Disable it before enabling StatefulSet or DaemonSet. Deployment and StatefulSet default to zero replicas. An enabled HPA manages the replica count.</dd></div>
+      <div><dt><code>app.fullnameOverride</code></dt><dd>Sets the exact resource name. Resources are named after the release by default.</dd></div>
+      <div><dt><code>kind</code> and <code>replicas</code></dt><dd>Deployment is enabled by default. Disable it before enabling StatefulSet or DaemonSet. Deployment and StatefulSet default to one replica. An enabled HPA manages the replica count.</dd></div>
       <div><dt><code>image</code> and <code>containerPort</code></dt><dd>Set the image repository and tag, then map a port name to the port your application listens on. Quote numeric-looking tags such as <code>"1.28"</code>.</dd></div>
       <div><dt><code>service</code></dt><dd>Enables a Service for the primary workload. Use <code>service.ports</code> to set ports and targets explicitly, or disable the Service for a batch-only release.</dd></div>
       <div><dt><code>podSpec</code> and <code>containerSpec</code></dt><dd>Pass native Kubernetes fields such as volumes, node placement, environment variables, probes, and resource requests. Reference existing Secrets by name.</dd></div>

@@ -4,9 +4,9 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   annotations:
-    {{ include "common.annotations" . | nindent 4 }}
+    {{- include "common.annotations" . | nindent 4 }}
   labels:
-    {{ include "common.labels" . | nindent 4 }}
+    {{- include "common.labels" . | nindent 4 }}
   name: {{ include "application.fullname" . }}
 spec:
   maxReplicas: {{ .Values.scaling.replicas.max | default 1 }}

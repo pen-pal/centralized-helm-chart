@@ -1,11 +1,42 @@
-======
-appname: {{ include "application.name" . }}
-env: {{.Values.namespace }}
-namespace: {{ .Values.namespace }}
+{{- $name := include "application.fullname" . -}}
+Release "{{ .Release.Name }}" deployed to namespace "{{ .Release.Namespace }}".
 
-image: {{ .Values.image.repository}}
-tag: {{.Values.image.tag }}
+{{- range $key, $kind := dict "deployment" "Deployment" "statefulset" "StatefulSet" "daemonset" "DaemonSet" }}
+{{- if get $.Values.kind $key }}
 
-{{- if .Values.nodeSelector }}
-nodegroup: {{ .Values.nodeSelector }}
+Workload: {{ $kind }}/{{ $name }}
+  kubectl -n {{ $.Release.Namespace }} rollout status {{ $key }}/{{ $name }}
+{{- if and (ne $key "daemonset") (not $.Values.scaling.enabled) (eq (int $.Values.replicas) 0) }}
+  NOTE: replicas is 0, so no Pods run. Set replicas or scaling.enabled.
 {{- end }}
+{{- end }}
+{{- end }}
+{{- if .Values.service.enabled }}
+
+Service: {{ $name }}
+  kubectl -n {{ .Release.Namespace }} get svc {{ $name }}
+{{- end }}
+{{- if or .Values.cronjob.enabled .Values.kind.cronjob }}
+
+CronJobs:
+{{- range .Values.cronjob.jobs }}
+  - {{ .name }}
+{{- end }}
+{{- end }}
+{{- with .Values.jobs }}
+
+Jobs:
+{{- range . }}
+  - {{ .name }}
+{{- end }}
+{{- end }}
+{{- if and .Values.ingress.enabled .Values.ingress.standard.enabled }}
+
+Ingress hosts:
+{{- range .Values.ingress.standard.hosts }}
+  - {{ .host }}
+{{- end }}
+{{- end }}
+
+Inspect everything the release created:
+  helm -n {{ .Release.Namespace }} get manifest {{ .Release.Name }}

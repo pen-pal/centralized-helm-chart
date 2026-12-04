@@ -37,7 +37,7 @@ helm template demo . --namespace demo -f examples/sample.values.yaml
 
 Select at most one of Deployment, StatefulSet and DaemonSet. Jobs and CronJobs can run alongside that controller. For batch-only releases, disable the default Deployment and Service. A StatefulSet gets a headless Service unless you supply an existing governing Service via `statefulset.spec.serviceName`. Set `replicas` for Deployments and StatefulSets. When HPA is enabled, it owns replica counts.
 
-Set a distinct `app.fullnameOverride` per application, or set it to an empty string to derive resource names from the release. Explicit Job and CronJob names must be unique within their namespace and kind. CronJob names can be at most 52 characters. A standalone Job's Pod template is generally immutable after creation. Use a new Job name when changing its image or command or when a release should run it again.
+Resources are named after the release. Set `app.nameOverride` to name them `<release>-<nameOverride>`, or `app.fullnameOverride` to set the exact name. Explicit Job and CronJob names must be unique within their namespace and kind. CronJob names can be at most 52 characters. A standalone Job's Pod template is generally immutable after creation. Use a new Job name when changing its image or command or when a release should run it again.
 
 ## Configure Pods and supporting resources
 
@@ -75,6 +75,15 @@ Set `enabled: false` on an individual entry to skip it. See the [networking exam
 - **External providers** use `secrets.enabled` with a SecretStore or ClusterSecretStore and `secrets.spec.data` or `dataFrom`. When this integration is enabled, legacy `envFromSecret.secretNames` entries become remote extract keys, and the container references the ExternalSecret target. Use the native container fields for additional existing Kubernetes Secrets. [ExternalSecret API](https://external-secrets.io/latest/api/externalsecret/)
 
 Reference credentials stored in a Kubernetes Secret or external provider. Values and rendered manifests may be retained in Helm release history.
+
+## Upgrade to 1.0.0
+
+1.0.0 changes defaults that decide resource names. Check the plan with `helm template` or the `helm diff` plugin before upgrading. Kubernetes 1.35 or later is required.
+
+- **Resource names.** `app.name`, `app.nameOverride` and `app.fullnameOverride` now default to empty, so resources are named after the release. Releases that relied on the old `test-app` default must set `app.fullnameOverride: test-app`. Otherwise Helm deletes and recreates every resource under the new name, including standalone PVCs that don't set `retain: true`.
+- **Ingress, Istio and Certificate names.** The Ingress is named after the full name instead of `app.name`. The Istio VirtualService and Gateway use `<fullname>` and `<fullname>-istio` instead of the release name. The Certificate uses `<fullname>-cert`. A renamed Ingress is recreated, which can provision a new cloud load balancer and address. To keep an Ingress name, set `app.fullnameOverride` to the old `app.name`. If you reference the Istio Gateway from other VirtualServices, update those references.
+- **Replicas.** `replicas` defaults to `1` instead of `0`. Set `replicas: 0` explicitly to keep a workload scaled down.
+- **Metadata.** The `meta.helm.sh/*` and misspelled `meta.helm.shv1.0.0/release-name` labels and annotations were removed, and `helm.sh/chart` is now `centralized-helm-<version>`. Selectors are unchanged, but Pod template labels changed, so workloads roll once. `namespaceOverride` was removed.
 
 ## Upgrade from 0.0.1
 

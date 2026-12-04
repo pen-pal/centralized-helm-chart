@@ -3,10 +3,10 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   labels:
-    {{ include "common.labels" . | nindent 4 }}
+    {{- include "common.labels" . | nindent 4 }}
   name: {{ include "application.fullname" . }}
   annotations:
-    {{ include "common.annotations" . | nindent 4 }}
+    {{- include "common.annotations" . | nindent 4 }}
 spec:
   {{- $pdb := .Values.podDisruptionBudget }}
   {{- if eq (hasKey $pdb "minAvailable") (hasKey $pdb "maxUnavailable") }}

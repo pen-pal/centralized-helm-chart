@@ -14,10 +14,10 @@
 apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
-  name: {{ .Release.Name }}
+  name: {{ include "application.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
-    app: {{ .Release.Name }}
+    {{- include "common.labels" . | nindent 4 }}
     environment: {{ include "application.environment" . | quote }}
 spec:
   hosts:
@@ -29,7 +29,7 @@ spec:
   - {{ if .Values.ingress.istio.virtualService.gateway }}
     {{ .Values.ingress.istio.virtualService.gateway }}
     {{- else }}
-    {{ .Release.Name }}-istio
+    {{ include "application.fullname" . }}-istio
     {{- end }}
   http:
   {{- range $routeBlock := $vsConfig.http }}

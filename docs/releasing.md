@@ -2,7 +2,7 @@
 
 GitHub Pages serves `index.yaml` and versioned chart archives. The chart's install name is `centralized-helm` and its source lives at the root of the repository.
 
-1. Update the chart version in `Chart.yaml` and run the chart validation checks.
+1. Update the chart version in `Chart.yaml`, move the `Unreleased` entries in `CHANGELOG.md` under that version, and run the chart validation checks.
 2. Merge the release commit to the default branch. Tag that commit as `chart-v<VERSION>`. For version `0.2.0`, use `chart-v0.2.0`.
 3. Push the tag. The Publish Helm repository workflow packages every chart release tag and publishes the complete index to GitHub Pages. Keep published tags in place so users can pin earlier versions.
 4. Verify with `helm repo update centralized` and `helm search repo centralized/centralized-helm --versions`.

@@ -1,6 +1,11 @@
 apiVersion: v2
 name: centralized-helm
 description: Reusable Helm chart for Kubernetes applications, services and batch workloads
+type: application
+# Chart version. Bump on every change and tag the release commit chart-v<version>.
+version: 1.0.0
+appVersion: 0.0.1
+kubeVersion: ">=1.35.0-0"
 home: https://penpalabs.github.io/centralized-helm/
 sources:
   - https://github.com/penpalabs/centralized-helm
@@ -12,23 +17,13 @@ keywords:
   - daemonset
   - cronjob
   - gateway-api
-# A chart can be either an 'application' or a 'library' chart.
-#
-# Application charts are a collection of templates that can be packaged into versioned archives
-# to be deployed.
-#
-# Library charts provide useful utilities or functions for the chart developer. They're included as
-# a dependency of application charts to inject those utilities and functions into the rendering
-# pipeline. Library charts do not define any templates and therefore cannot be deployed.
-type: application
-# This is the chart version. This version number should be incremented each time you make changes
-# to the chart and its templates, including the app version.
-# Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.2.0
-# This is the version number of the application being deployed. This version number should be
-# incremented each time you make changes to the application. Versions are not expected to
-# follow Semantic Versioning. They should reflect the version the application is using.
-appVersion: 0.0.1
 maintainers:
   - name: Manish Khadka
     email: unameme@proton.me
+annotations:
+  artifacthub.io/license: MIT
+  artifacthub.io/links: |
+    - name: Source
+      url: https://github.com/penpalabs/centralized-helm
+    - name: Configuration guide
+      url: https://github.com/penpalabs/centralized-helm/blob/main/docs/configuration.md

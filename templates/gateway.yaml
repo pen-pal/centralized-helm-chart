@@ -3,11 +3,11 @@
 apiVersion: networking.istio.io/v1
 kind: Gateway
 metadata:
-  name: {{ .Release.Name }}-istio
+  name: {{ include "application.fullname" . }}-istio
   namespace: {{ .Release.Namespace }}
   labels:
-    app: {{ .Release.Name }}
-    environment: {{ .Values.env | default "dev" }}
+    {{- include "common.labels" . | nindent 4 }}
+    environment: {{ include "application.environment" . | quote }}
 spec:
   selector:
     istio: {{ .Values.ingress.istio.selector | default "ingressgateway" }}
